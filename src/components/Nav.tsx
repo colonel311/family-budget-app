@@ -8,6 +8,7 @@ const links = [
   { href: "/", label: "MTD Leak Check" },
   { href: "/ytd", label: "YTD Big Picture" },
   { href: "/transactions", label: "Transactions" },
+  { href: "/loans", label: "Loans" },
   { href: "/import", label: "Import" },
   { href: "/settings", label: "Settings" },
 ];

@@ -79,6 +79,23 @@ CREATE TABLE IF NOT EXISTS sinking_funds (
   bucket TEXT NOT NULL,
   monthly_reserve_cents INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS loans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+  name TEXT NOT NULL,
+  lender TEXT,
+  original_principal_cents INTEGER NOT NULL,
+  current_balance_cents INTEGER NOT NULL,
+  annual_rate_bps INTEGER NOT NULL,
+  monthly_payment_cents INTEGER NOT NULL,
+  term_months INTEGER NOT NULL,
+  origination_date TEXT NOT NULL,
+  interest_paid_prior_cents INTEGER NOT NULL DEFAULT 0,
+  payment_bucket TEXT NOT NULL,
+  recurring_bill_id INTEGER REFERENCES recurring_bills(id),
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 export function getSqlite(): Database.Database {

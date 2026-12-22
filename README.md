@@ -70,7 +70,8 @@ Binary **green / red** only — on pace vs. monthly limits (spend % vs. month el
 2. **YTD Big Picture** (`/ytd`) — Sankey (click category nodes for merchant breakdown), monthly checking cash trend vs. target.
 3. **Transactions** (`/transactions`) — search/filter, inline overrides, rules from merchant, reset to master (master values shown).
 4. **Import** (`/import`) — drag-and-drop CSV, column mapping JSON, dry-run then commit. Template: `public/sample-import-template.csv`.
-5. **Settings** (`/settings`) — net cash target and variable limits (bills/funds visible; extend editing in later versions).
+5. **Loans** (`/loans`) — intake form for balance, APR, and payment bucket; interest to date, lifetime estimate, and payoff savings tied to recurring bills when linked.
+6. **Settings** (`/settings`) — net cash target and variable limits (bills/funds visible; extend editing in later versions).
 
 When your real-world calendar is past the seeded data, APIs default **as-of** to the latest transaction date so the demo still populates.
 

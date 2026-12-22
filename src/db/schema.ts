@@ -104,6 +104,28 @@ export const sinkingFunds = sqliteTable("sinking_funds", {
   monthlyReserveCents: integer("monthly_reserve_cents").notNull(),
 });
 
+export const loans = sqliteTable("loans", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  lender: text("lender"),
+  originalPrincipalCents: integer("original_principal_cents").notNull(),
+  currentBalanceCents: integer("current_balance_cents").notNull(),
+  annualRateBps: integer("annual_rate_bps").notNull(),
+  monthlyPaymentCents: integer("monthly_payment_cents").notNull(),
+  termMonths: integer("term_months").notNull(),
+  originationDate: text("origination_date").notNull(),
+  interestPaidPriorCents: integer("interest_paid_prior_cents")
+    .notNull()
+    .default(0),
+  paymentBucket: text("payment_bucket").notNull(),
+  recurringBillId: integer("recurring_bill_id").references(
+    () => recurringBills.id
+  ),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export type TransactionKind =
   | "expense"
   | "income"
