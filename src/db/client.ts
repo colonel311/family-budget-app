@@ -116,3 +116,12 @@ export function getDb() {
   }
   return db;
 }
+
+/** Close pooled connection (e.g. before replacing the database file on disk). */
+export function closeDatabase(): void {
+  if (sqlite) {
+    sqlite.close();
+    sqlite = null;
+    db = null;
+  }
+}

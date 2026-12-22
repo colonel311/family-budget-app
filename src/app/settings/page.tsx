@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  DataPersistencePanel,
+  type BackupRow,
+} from "@/components/settings/DataPersistencePanel";
 import { formatUsd, parseUsdToCents } from "@/lib/money";
 
 type SettingsPayload = {
+  dataInfo?: {
+    databasePath: string;
+    databaseExists: boolean;
+    databaseSizeBytes: number;
+    backupsDirectory: string;
+  };
   settings: { monthlyNetCashTargetCents: number } | null;
   categoryLimits: { id: number; bucket: string; monthlyLimitCents: number }[];
   recurringBills: {
@@ -25,6 +35,18 @@ export default function SettingsPage() {
   const [data, setData] = useState<SettingsPayload | null>(null);
   const [cashTarget, setCashTarget] = useState("500");
   const [saved, setSaved] = useState(false);
+  const [dataInfo, setDataInfo] = useState<SettingsPayload["dataInfo"] | null>(
+    null
+  );
+  const [backups, setBackups] = useState<BackupRow[]>([]);
+
+  const refreshDataPanel = useCallback(async () => {
+    const res = await fetch("/api/data/backups");
+    if (!res.ok) return;
+    const d = await res.json();
+    setDataInfo(d.dataInfo ?? null);
+    setBackups(d.backups ?? []);
+  }, []);
 
   useEffect(() => {
     fetch("/api/settings")
@@ -39,6 +61,7 @@ export default function SettingsPage() {
           recurringBills: d.recurringBills ?? [],
           sinkingFunds: d.sinkingFunds ?? [],
         });
+        setDataInfo(d.dataInfo ?? null);
         if (d.settings) {
           setCashTarget(String(d.settings.monthlyNetCashTargetCents / 100));
         }
@@ -51,7 +74,8 @@ export default function SettingsPage() {
           sinkingFunds: [],
         });
       });
-  }, []);
+    void refreshDataPanel();
+  }, [refreshDataPanel]);
 
   const save = async () => {
     if (!data) return;
@@ -138,6 +162,12 @@ export default function SettingsPage() {
         Save settings
       </button>
       {saved && <span className="ml-3 text-sm text-health-green">Saved</span>}
+
+      <DataPersistencePanel
+        dataInfo={dataInfo ?? null}
+        backups={backups}
+        onRefresh={refreshDataPanel}
+      />
     </div>
   );
 }
