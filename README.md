@@ -12,6 +12,8 @@ npm run db:seed
 npm run dev
 ```
 
+If the dev app shows `Cannot find module './NNN.js'`, stop the server, run `rm -rf .next`, then `npm run dev` again (stale webpack cache after big changes).
+
 Open [http://localhost:3000](http://localhost:3000). The seeded **12-month sole-earner household** (2025) is ready immediately — no external services.
 
 Other commands:
