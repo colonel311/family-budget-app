@@ -4,6 +4,19 @@ Open-source, local-first web app for sole earners who want **fast assurance agai
 
 **Stack:** Next.js (App Router) · TypeScript · SQLite (Drizzle ORM) · Tailwind CSS · Recharts & d3-sankey
 
+## Visual tour (seeded demo)
+
+Screenshots below use `npm run db:seed` sample data — your import will look similar once populated.
+
+| | |
+|:---:|:---:|
+| **MTD Leak Check** — month-to-date buckets, bills, sinking funds | **YTD Big Picture** — Sankey + cash trend |
+| ![MTD leak check home](docs/screenshots/mtd-leak-check.png) | ![YTD Sankey dashboard](docs/screenshots/ytd-sankey.png) |
+| **Transactions** — search, overrides, rules | **Import** — CSV, single row, loans |
+| ![Transactions workbench](docs/screenshots/transactions.png) | ![Import intake](docs/screenshots/import.png) |
+| **Loans** — balances & payoff math | **Settings** — backup / restore GUI |
+| ![Loans tracking](docs/screenshots/loans.png) | ![Settings backups panel](docs/screenshots/settings-backups.png) |
+
 ## Quick start
 
 ```bash
@@ -32,7 +45,8 @@ If the dev app shows `Cannot find module './NNN.js'`, stop the server, run `rm -
 
 Other commands:
 
-- `npm run db:backup` — timestamped copy under `data/backups/`
+- **Settings → Your data & backups** — save, download, list, and restore (no terminal)
+- `npm run db:backup` — same as “Save backup now” from the command line
 - `npm test` — ledger invariants (master immutability, splits, accrual exclusions, reconciliation)
 - `npm run db:migrate` — apply schema to `./data/budget.db`
 - `npm run build` / `npm start` — production build
@@ -88,45 +102,41 @@ Binary **green / red** only — on pace vs. monthly limits (spend % vs. month el
 3. **Transactions** (`/transactions`) — search/filter, inline overrides, rules from merchant, reset to master (master values shown).
 4. **Import** (`/import`) — tabbed intake: **bulk** CSV (dry-run + commit), **single** manual transaction, **loans** setup form. Template: `public/sample-import-template.csv`.
 5. **Loans** (`/loans`) — tracking only: balances, interest to date/YTD, lifetime & payoff savings (setup lives under Import → Loans).
-6. **Settings** (`/settings`) — net cash target and variable limits (bills/funds visible; extend editing in later versions).
+6. **Settings** (`/settings`) — net cash target, variable limits, and **backup / restore** for `budget.db`.
 
 When your real-world calendar is past the seeded data, APIs default **as-of** to the latest transaction date so the demo still populates.
 
 ## Your data & backups
 
-Leak Check is **local-first**: your budget lives in a single SQLite file, not on our servers and **not in Git**.
+Leak Check is **local-first**: your budget lives in a single **SQLite** file on your machine (a compact database format, like a spreadsheet file the app reads and writes). Nothing is uploaded to our servers, and your live database is **not** stored in Git.
 
 | Item | Location |
 |------|-----------|
 | **Database** | `data/budget.db` (default) |
-| **Backups** | `data/backups/budget-<timestamp>.db` via `npm run db:backup` |
+| **Backups** | `data/backups/budget-<timestamp>.db` |
 | **Custom path** | `DATABASE_URL=/path/to/my.db npm run dev` |
 
 ### What is stored
 
 Transactions (master + overrides), categorization rules, loans, budget targets, recurring bills, and sinking funds — everything you need to resume exactly where you left off.
 
-### Save your progress
+### Save your progress (Settings GUI)
 
-1. **Routine backup** (in the project folder):
+Open **Settings** (`/settings`) and scroll to **Your data & backups**:
 
-   ```bash
-   npm run db:backup
-   ```
+1. **Save backup now** — writes a timestamped copy under `data/backups/` (uses SQLite’s online backup so the file is consistent even while the app is running).
+2. **Download my data** — saves the current `budget.db` through the browser (handy for Dropbox, iCloud, USB, etc.).
+3. **Recent backups** — download any earlier snapshot from the list.
 
-2. **Copy the file** somewhere safe (USB drive, iCloud/Dropbox/OneDrive, Time Machine, etc.):
+Optional terminal equivalent: `npm run db:backup` at the project root.
 
-   ```bash
-   cp data/budget.db ~/Backups/leak-check-budget.db
-   ```
+**Do not** run `npm run db:seed` on a database you care about — it wipes and reloads the demo.
 
-3. In the app, open **Settings** — the **Your data file** panel shows the full path on this machine.
+### Restore (Settings GUI)
 
-### Restore
+In **Your data & backups**, choose a `.db` file under **Restore from a file**. Confirm the prompt — your **current** database is auto-backed up first, then replaced. The page reloads when finished.
 
-1. Stop the dev server (`Ctrl+C`).
-2. Replace `data/budget.db` with your backup copy (or set `DATABASE_URL` to point at the backup file).
-3. Run `npm run dev` again.
+Manual restore (if you prefer files on disk): stop the dev server, replace `data/budget.db` with your copy (or point `DATABASE_URL` at it), then `npm run dev`.
 
 ### New computer or `git clone`
 
