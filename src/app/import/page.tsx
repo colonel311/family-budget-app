@@ -37,7 +37,8 @@ function ImportPageInner() {
         <h2 className="text-xl font-semibold">Import &amp; intake</h2>
         <p className="mt-1 text-sm text-ink-muted">
           Choose how you want to add data — bank CSV, one-off row, or loan setup.
-          Tracking views stay on their own pages.
+          Imports append to your local <code className="text-xs">data/budget.db</code>{" "}
+          (back up from Settings).
         </p>
       </div>
 

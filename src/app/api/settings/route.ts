@@ -8,13 +8,32 @@ import {
   sinkingFunds,
 } from "@/db/schema";
 import { getBudgetSettings, getCategoryLimits, getRecurringBills, getSinkingFunds } from "@/lib/ledger";
+import { getDbPath } from "@/db/client";
+import fs from "node:fs";
 
 export async function GET() {
+  const databasePath = getDbPath();
+  let databaseExists = false;
+  let databaseSizeBytes = 0;
+  try {
+    const stat = fs.statSync(databasePath);
+    databaseExists = true;
+    databaseSizeBytes = stat.size;
+  } catch {
+    databaseExists = false;
+  }
+
   return NextResponse.json({
     settings: getBudgetSettings(),
     categoryLimits: getCategoryLimits(),
     recurringBills: getRecurringBills(),
     sinkingFunds: getSinkingFunds(),
+    dataInfo: {
+      databasePath,
+      databaseExists,
+      databaseSizeBytes,
+      backupsDirectory: `${databasePath.replace(/[/\\][^/\\]+$/, "")}/backups`,
+    },
   });
 }
 

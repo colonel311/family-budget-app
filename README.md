@@ -8,16 +8,31 @@ Open-source, local-first web app for sole earners who want **fast assurance agai
 
 ```bash
 npm install
-npm run db:seed
 npm run dev
 ```
 
-If the dev app shows `Cannot find module './NNN.js'`, stop the server, run `rm -rf .next`, then `npm run dev` again (stale webpack cache after big changes).
+Open [http://localhost:3000](http://localhost:3000).
 
-Open [http://localhost:3000](http://localhost:3000). The seeded **12-month sole-earner household** (2025) is ready immediately — no external services.
+### Try the demo (sample household)
+
+```bash
+npm run db:seed   # wipes ./data/budget.db and loads 12 months of sample data
+npm run dev
+```
+
+**Do not run `db:seed` on a database that has your real imports** — it deletes everything in `budget.db` and rebuilds the demo.
+
+### Use your own data
+
+1. `npm run db:migrate` — creates an empty `data/budget.db` with tables (safe on first run).
+2. `npm run dev` — open **Import** and add CSV or single transactions.
+3. Your progress stays in `data/budget.db` between sessions (see [Your data & backups](#your-data--backups)).
+
+If the dev app shows `Cannot find module './NNN.js'`, stop the server, run `rm -rf .next`, then `npm run dev` again (stale webpack cache after big changes).
 
 Other commands:
 
+- `npm run db:backup` — timestamped copy under `data/backups/`
 - `npm test` — ledger invariants (master immutability, splits, accrual exclusions, reconciliation)
 - `npm run db:migrate` — apply schema to `./data/budget.db`
 - `npm run build` / `npm start` — production build
@@ -76,6 +91,53 @@ Binary **green / red** only — on pace vs. monthly limits (spend % vs. month el
 6. **Settings** (`/settings`) — net cash target and variable limits (bills/funds visible; extend editing in later versions).
 
 When your real-world calendar is past the seeded data, APIs default **as-of** to the latest transaction date so the demo still populates.
+
+## Your data & backups
+
+Leak Check is **local-first**: your budget lives in a single SQLite file, not on our servers and **not in Git**.
+
+| Item | Location |
+|------|-----------|
+| **Database** | `data/budget.db` (default) |
+| **Backups** | `data/backups/budget-<timestamp>.db` via `npm run db:backup` |
+| **Custom path** | `DATABASE_URL=/path/to/my.db npm run dev` |
+
+### What is stored
+
+Transactions (master + overrides), categorization rules, loans, budget targets, recurring bills, and sinking funds — everything you need to resume exactly where you left off.
+
+### Save your progress
+
+1. **Routine backup** (in the project folder):
+
+   ```bash
+   npm run db:backup
+   ```
+
+2. **Copy the file** somewhere safe (USB drive, iCloud/Dropbox/OneDrive, Time Machine, etc.):
+
+   ```bash
+   cp data/budget.db ~/Backups/leak-check-budget.db
+   ```
+
+3. In the app, open **Settings** — the **Your data file** panel shows the full path on this machine.
+
+### Restore
+
+1. Stop the dev server (`Ctrl+C`).
+2. Replace `data/budget.db` with your backup copy (or set `DATABASE_URL` to point at the backup file).
+3. Run `npm run dev` again.
+
+### New computer or `git clone`
+
+1. Clone the repo and `npm install`.
+2. Copy your saved `budget.db` into `data/budget.db` **or** set `DATABASE_URL`.
+3. Run `npm run db:migrate` only if the schema changed in a release (safe; it does not delete rows).
+4. **Do not** run `db:seed` unless you want the demo again.
+
+### Cloud agents (e.g. Cursor / Grok Build)
+
+Preview VMs are for trying the app. For long-term use, run the project on **your own Mac/PC/Linux** and keep backing up `budget.db`.
 
 ## CSV template
 
