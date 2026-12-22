@@ -61,6 +61,7 @@ function main() {
   sqlite.exec("DELETE FROM categorization_rules");
   sqlite.exec("DELETE FROM master_transactions");
   sqlite.exec("DELETE FROM category_limits");
+  sqlite.exec("DELETE FROM loans");
   sqlite.exec("DELETE FROM recurring_bills");
   sqlite.exec("DELETE FROM sinking_funds");
   sqlite.exec("DELETE FROM budget_settings");
@@ -107,6 +108,7 @@ function main() {
     add(year, m, 10, "Chase Checking", "COMCAST", "Internet", -8999);
     add(year, m, 12, "Chase Checking", "DUKE ENERGY", "Electric", -13500 - (m % 4) * 300);
     add(year, m, 2, "Chase Checking", "STATE FARM", "Auto insurance", -14200);
+    add(year, m, 15, "Chase Checking", "ALLY AUTO PAY", "Auto loan payment", -38666);
     add(year, m, 20, "Ally Savings", "ALLY BANK TRANSFER", "To savings", -50000);
     add(year, m, 20, "Chase Checking", "ALLY BANK TRANSFER", "From checking", -50000);
     if (m === 3) {
@@ -142,6 +144,7 @@ function main() {
     ["bonus payroll", "Income", "income"],
     ["auto pay", "Credit Card Payoff", "cc_payment"],
     ["ally bank transfer", "Internal Transfer", "transfer"],
+    ["ally auto", "Auto Loan", "expense"],
     ["peds urgent", "Medical", "expense"],
     ["home depot", "Home Maintenance", "expense"],
   ] as const;
@@ -184,6 +187,39 @@ function main() {
   for (const row of bills) {
     insertBill.run(...row);
   }
+
+  const autoBill = insertBill.run(
+    "Auto loan (Ally)",
+    "Auto Loan",
+    38666,
+    15
+  );
+  const autoBillId = Number(autoBill.lastInsertRowid);
+
+  const insertLoan = sqlite.prepare(
+    `INSERT INTO loans (
+      name, lender, original_principal_cents, current_balance_cents,
+      annual_rate_bps, monthly_payment_cents, term_months, origination_date,
+      interest_paid_prior_cents, payment_bucket, recurring_bill_id, notes,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  insertLoan.run(
+    "Family SUV",
+    "Ally Financial",
+    2245000,
+    1875000,
+    599,
+    38666,
+    60,
+    "2023-06-15",
+    412000,
+    "Auto Loan",
+    autoBillId,
+    "Seeded example — balances are illustrative.",
+    importedAt,
+    importedAt
+  );
 
   const funds = [
     ["Home maintenance reserve", "Home Maintenance", 20000],

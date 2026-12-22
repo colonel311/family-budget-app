@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import {
   budgetSettings,
   categoryLimits,
+  loans,
   recurringBills,
   sinkingFunds,
 } from "@/db/schema";
@@ -52,6 +53,7 @@ export async function PUT(req: Request) {
   }
 
   if (body.recurringBills) {
+    db.update(loans).set({ recurringBillId: null }).run();
     db.delete(recurringBills).run();
     for (const bill of body.recurringBills) {
       db.insert(recurringBills).values(bill).run();

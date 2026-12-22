@@ -9,6 +9,7 @@ const links = [
   { href: "/ytd", label: "YTD Big Picture" },
   { href: "/transactions", label: "Transactions" },
   { href: "/import", label: "Import" },
+  { href: "/loans", label: "Loans" },
   { href: "/settings", label: "Settings" },
 ];
 
