@@ -61,9 +61,9 @@ function main() {
   sqlite.exec("DELETE FROM categorization_rules");
   sqlite.exec("DELETE FROM master_transactions");
   sqlite.exec("DELETE FROM category_limits");
+  sqlite.exec("DELETE FROM loans");
   sqlite.exec("DELETE FROM recurring_bills");
   sqlite.exec("DELETE FROM sinking_funds");
-  sqlite.exec("DELETE FROM loans");
   sqlite.exec("DELETE FROM budget_settings");
 
   const importedAt = new Date().toISOString();
