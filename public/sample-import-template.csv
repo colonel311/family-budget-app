@@ -1,0 +1,3 @@
+Date,Account,Merchant,Description,Amount,Transaction ID
+2025-12-01,Chase Checking,ACME CORP PAYROLL,Direct deposit,4850.00,pay-2025-12-01
+2025-12-05,Chase Sapphire,COSTCO WHOLESALE,Groceries,-145.32,costco-2025-12-05
