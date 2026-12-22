@@ -49,7 +49,8 @@ export type MappedTransaction = {
 export function mapRows(
   rows: CsvRow[],
   mapping: ColumnMapping,
-  source: string
+  source: string,
+  accountingSigns = false
 ): MappedTransaction[] {
   const out: MappedTransaction[] = [];
   for (const row of rows) {
@@ -74,7 +75,9 @@ export function mapRows(
       account: row[mapping.account].trim(),
       merchantRaw: row[mapping.merchant].trim(),
       descriptionRaw: (row[mapping.description] ?? "").trim(),
-      amountUsdCents: parseAmountToCents(row[mapping.amount]),
+      amountUsdCents: accountingSigns
+        ? -parseAmountToCents(row[mapping.amount])
+        : parseAmountToCents(row[mapping.amount]),
       source,
       sourceId,
     });

@@ -18,6 +18,7 @@ export function BulkTransactionsPanel() {
   );
   const [preview, setPreview] = useState<object | null>(null);
   const [result, setResult] = useState<object | null>(null);
+  const [accountingSigns, setAccountingSigns] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const run = async (dryRun: boolean) => {
@@ -32,7 +33,13 @@ export function BulkTransactionsPanel() {
     const res = await fetch("/api/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ csv, mapping, dryRun, source: "csv_upload" }),
+      body: JSON.stringify({
+        csv,
+        mapping,
+        dryRun,
+        source: "csv_upload",
+        accountingSigns,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -57,8 +64,17 @@ export function BulkTransactionsPanel() {
     <div className="space-y-6">
       <p className="text-sm text-ink-muted">
         Idempotent imports dedupe on source + transaction ID. Master rows are
-        append-only.
+        append-only. Bank CSVs usually use negative outflows; turn on accounting
+        signs if your file uses expense positive / income negative.
       </p>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={accountingSigns}
+          onChange={(e) => setAccountingSigns(e.target.checked)}
+        />
+        Amounts use accounting signs (expense +, income −)
+      </label>
       <a
         className="inline-block text-sm font-medium text-health-green underline"
         href="/sample-import-template.csv"

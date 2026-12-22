@@ -28,12 +28,28 @@ export default function SettingsPage() {
 
   useEffect(() => {
     fetch("/api/settings")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Could not load settings");
+        return r.json();
+      })
       .then((d: SettingsPayload) => {
-        setData(d);
+        setData({
+          settings: d.settings ?? null,
+          categoryLimits: d.categoryLimits ?? [],
+          recurringBills: d.recurringBills ?? [],
+          sinkingFunds: d.sinkingFunds ?? [],
+        });
         if (d.settings) {
           setCashTarget(String(d.settings.monthlyNetCashTargetCents / 100));
         }
+      })
+      .catch(() => {
+        setData({
+          settings: null,
+          categoryLimits: [],
+          recurringBills: [],
+          sinkingFunds: [],
+        });
       });
   }, []);
 
@@ -45,8 +61,6 @@ export default function SettingsPage() {
       body: JSON.stringify({
         monthlyNetCashTargetCents: parseUsdToCents(cashTarget),
         categoryLimits: data.categoryLimits,
-        recurringBills: data.recurringBills,
-        sinkingFunds: data.sinkingFunds,
       }),
     });
     setSaved(true);

@@ -62,8 +62,10 @@ export function SingleTransactionPanel() {
   return (
     <form onSubmit={submit} className="max-w-xl space-y-4">
       <p className="text-sm text-ink-muted">
-        Adds one row to the immutable master ledger. Use a negative amount for
-        money out (expenses); positive for money in.
+        Accounting-style amounts:{" "}
+        <strong>expenses positive</strong> (debit),{" "}
+        <strong>income negative</strong> (credit). We flip to ledger storage
+        automatically.
       </p>
       <FormField label="Date" hint="YYYY-MM-DD">
         <input
@@ -104,7 +106,7 @@ export function SingleTransactionPanel() {
           }
         />
       </FormField>
-      <FormField label="Amount" hint="e.g. -42.50 for a charge">
+      <FormField label="Amount" hint="Expense: 42.50 · Paycheck: -4850.00">
         <input
           required
           className={inputClassName}
