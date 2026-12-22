@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  accountingCentsToLedger,
   parseAccountingInputToLedgerCents,
   validateAccountingInput,
 } from "./accounting-amount";
