@@ -1,0 +1,111 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { execSync } from "node:child_process";
+
+const testDb = path.join(process.cwd(), "data", "test-ledger.db");
+
+beforeAll(() => {
+  process.env.DATABASE_URL = testDb;
+  if (fs.existsSync(testDb)) fs.unlinkSync(testDb);
+  execSync("npx tsx src/db/migrate.ts", { env: { ...process.env } });
+  execSync("npx tsx src/db/seed.ts", { env: { ...process.env } });
+});
+
+afterAll(() => {
+  if (fs.existsSync(testDb)) fs.unlinkSync(testDb);
+});
+
+describe("ledger invariants", () => {
+  it("never mutates master rows when applying overrides", async () => {
+    const { getMasterById, upsertOverride, assertMasterImmutable } =
+      await import("./overrides");
+    const { getEffectiveLedger, accrualSpendCents } = await import("./ledger");
+
+    const lines = getEffectiveLedger({ search: "COSTCO" });
+    const line = lines[0];
+    expect(line).toBeDefined();
+    const before = getMasterById(line.masterId)!;
+    upsertOverride({
+      masterTransactionId: line.masterId,
+      bucket: "Groceries",
+      kind: "expense",
+      merchantDisplay: "Costco (edited)",
+      oneOff: false,
+    });
+    assertMasterImmutable(line.masterId, before);
+    const afterLines = getEffectiveLedger({ search: "Costco (edited)" });
+    expect(afterLines[0].merchantDisplay).toBe("Costco (edited)");
+    expect(accrualSpendCents(getEffectiveLedger())).toBeTruthy();
+  });
+
+  it("enforces split sums equal master amount", async () => {
+    const { getMasterById, replaceSplits, resetOverride } = await import(
+      "./overrides"
+    );
+    const { getEffectiveLedger } = await import("./ledger");
+    const line = getEffectiveLedger({ search: "TARGET" })[0];
+    const master = getMasterById(line.masterId)!;
+    const half = Math.floor(master.amountUsdCents / 2);
+    const rest = master.amountUsdCents - half;
+    replaceSplits(line.masterId, [
+      { bucket: "Household", kind: "expense", amountUsdCents: half },
+      { bucket: "Dining Out", kind: "expense", amountUsdCents: rest },
+    ]);
+    const splitLines = getEffectiveLedger({
+      search: line.merchantRaw,
+    }).filter((l) => l.masterId === line.masterId);
+    expect(splitLines).toHaveLength(2);
+    const sum = splitLines.reduce((a, l) => a + l.amountUsdCents, 0);
+    expect(sum).toBe(master.amountUsdCents);
+    expect(() =>
+      replaceSplits(line.masterId, [
+        { bucket: "Household", kind: "expense", amountUsdCents: half },
+        { bucket: "Dining Out", kind: "expense", amountUsdCents: half - 1 },
+      ])
+    ).toThrow();
+    resetOverride(line.masterId);
+  });
+
+  it("excludes cc payments and transfers from accrual spend", async () => {
+    const { getEffectiveLedger, accrualSpendCents } = await import("./ledger");
+    const year = 2025;
+    const lines = getEffectiveLedger({
+      startDate: `${year}-06-01`,
+      endDate: `${year}-06-30`,
+    });
+    const transfers = lines.filter((l) => l.kind === "transfer");
+    const cc = lines.filter((l) => l.kind === "cc_payment");
+    expect(transfers.length).toBeGreaterThan(0);
+    expect(cc.length).toBeGreaterThan(0);
+  const accrualLines = lines.filter(
+    (l) =>
+      !l.excluded &&
+      l.kind !== "transfer" &&
+      l.kind !== "cc_payment" &&
+      l.kind !== "income" &&
+      (l.kind === "expense"
+        ? l.amountUsdCents < 0
+        : l.kind === "refund_offset")
+  );
+    const manual = Math.abs(
+      accrualLines.reduce((a, l) => a + l.amountUsdCents, 0)
+    );
+    expect(Math.abs(accrualSpendCents(lines))).toBe(manual);
+    const transferSpend = transfers.reduce((a, l) => a + l.amountUsdCents, 0);
+    expect(transferSpend).not.toBe(0);
+  });
+
+  it("reconciles MTD dashboard buckets with ledger", async () => {
+    const { buildMtdSnapshot, reconcileTotals, getEffectiveLedger, bucketSpendCents } =
+      await import("./ledger");
+    const snap = buildMtdSnapshot(2025, 6, "2025-06-30");
+    const start = "2025-06-01";
+    const lines = getEffectiveLedger({ startDate: start, endDate: "2025-06-30" });
+    for (const b of snap.variableBuckets) {
+      expect(bucketSpendCents(lines, b.bucket)).toBe(b.spentCents);
+    }
+    const rec = reconcileTotals(2025, 6, "2025-06-30");
+    expect(rec.match).toBe(true);
+  });
+});
