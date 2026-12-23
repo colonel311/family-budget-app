@@ -9,6 +9,10 @@ import {
   type ProposalLineInput,
 } from "./fixed-expense-proposals";
 import type { BucketSpendClassContext } from "./spend-class";
+import {
+  commitmentDemoProposalLines,
+  seedCommitmentDemoBuckets,
+} from "@/db/seed-commitment-demo";
 
 function expense(
   partial: Partial<ProposalLineInput> & {
@@ -170,5 +174,34 @@ describe("commitment proposal detection", () => {
     expect(buildMissingRecurringBillProposalKey("Utilities")).toContain(
       MISSING_RECURRING_BILL_MERCHANT
     );
+  });
+
+  it("seed commitment demo buckets yield at least five proposals at minConfidence 0.5", () => {
+    expect(seedCommitmentDemoBuckets.length).toBeGreaterThanOrEqual(5);
+    const bucketCtx: BucketSpendClassContext = {
+      byBucket: new Map(
+        seedCommitmentDemoBuckets.map((d) => [d.bucket, "fixed"] as const)
+      ),
+    };
+    const lines: ProposalLineInput[] = commitmentDemoProposalLines(2025).map(
+      (row, i) =>
+        expense({
+          masterId: `demo-${i}`,
+          date: row.date,
+          merchantRaw: row.merchantRaw,
+          bucket: row.bucket,
+          amountUsdCents: row.amountUsdCents,
+          spendClass: "fixed",
+        })
+    );
+    const proposals = detectFixedExpenseProposals(lines, {
+      minConfidence: 0.5,
+      context: { bucketCtx, recurringBillBuckets: new Set() },
+    });
+    expect(proposals.length).toBeGreaterThanOrEqual(5);
+    for (const p of proposals) {
+      expect(p.kind).toBe("missing_recurring_bill");
+      expect(p.confidence).toBeGreaterThanOrEqual(0.5);
+    }
   });
 });

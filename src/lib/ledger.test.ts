@@ -134,6 +134,19 @@ describe("ledger invariants", () => {
     }
   });
 
+  it("seed exposes at least five missing recurring bill proposals at minConfidence 0.5", async () => {
+    const { getFixedExpenseProposals } = await import("./classification-proposals");
+    const { seedCommitmentDemoBuckets } = await import("@/db/seed-commitment-demo");
+    const proposals = getFixedExpenseProposals(0.5);
+    expect(proposals.length).toBeGreaterThanOrEqual(5);
+    const demoBuckets = new Set(seedCommitmentDemoBuckets.map((d) => d.bucket));
+    const fromDemo = proposals.filter((p) => demoBuckets.has(p.bucket));
+    expect(fromDemo.length).toBe(seedCommitmentDemoBuckets.length);
+    for (const p of fromDemo) {
+      expect(p.kind).toBe("missing_recurring_bill");
+    }
+  });
+
   it("reconciles MTD dashboard buckets with ledger", async () => {
     const { buildMtdSnapshot, reconcileTotals, getEffectiveLedger, bucketSpendCents } =
       await import("./ledger");
