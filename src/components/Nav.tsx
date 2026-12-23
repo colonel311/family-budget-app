@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import clsx from "clsx";
 
 const links = [
-  { href: "/", label: "MTD Leak Check" },
-  { href: "/ytd", label: "YTD Big Picture" },
+  { href: "/", label: "MTD Actuals" },
+  { href: "/ytd", label: "YTD Cash & P&L" },
   { href: "/transactions", label: "Transactions" },
   { href: "/import", label: "Import" },
   { href: "/loans", label: "Loans" },
@@ -20,7 +20,7 @@ export function Nav() {
       <div>
         <p className="text-sm font-medium text-ink-muted">Local-first · No bank login</p>
         <h1 className="text-2xl font-semibold tracking-tight text-ink">
-          Leak Check
+          Budget
         </h1>
       </div>
       <nav className="flex flex-wrap gap-2">

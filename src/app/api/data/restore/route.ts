@@ -35,7 +35,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            "That file does not look like a Leak Check / SQLite budget database.",
+            "That file does not look like a household budget SQLite database.",
         },
         { status: 400 }
       );

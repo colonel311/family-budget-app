@@ -1,6 +1,6 @@
-# Leak Check — Local-first household budget (v0.1)
+# Budget — Local-first household P&L & cash flow (v0.1)
 
-Open-source, local-first web app for sole earners who want **fast assurance against silent spending leaks** — without manual receipt logging, bank logins, or envelope-budget guilt.
+Open-source, local-first web app for sole earners who want a clear household **P&L, cash flow, and loans** picture — without manual receipt logging, bank logins, or envelope-budget guilt. It also helps spot silent overspending and unplanned spend.
 
 **Stack:** Next.js (App Router) · TypeScript · SQLite (Drizzle ORM) · Tailwind CSS · Recharts & d3-sankey
 
@@ -10,8 +10,8 @@ Screenshots below use `npm run db:seed` sample data — your import will look si
 
 | | |
 |:---:|:---:|
-| **MTD Leak Check** — month-to-date buckets, bills, sinking funds | **YTD Big Picture** — Sankey + cash trend |
-| ![MTD leak check home](docs/screenshots/mtd-leak-check.png) | ![YTD Sankey dashboard](docs/screenshots/ytd-sankey.png) |
+| **MTD Actuals** — month-to-date buckets, bills, sinking funds | **YTD Cash & P&L** — Sankey + cash trend |
+| ![MTD actuals home](docs/screenshots/mtd-leak-check.png) | ![YTD cash and P&L dashboard](docs/screenshots/ytd-sankey.png) |
 | **Transactions** — search, overrides, rules | **Import** — CSV, single row, loans |
 | ![Transactions workbench](docs/screenshots/transactions.png) | ![Import intake](docs/screenshots/import.png) |
 | **Loans** — balances & payoff math | **Settings** — backup / restore GUI |
@@ -58,7 +58,7 @@ Other commands:
 | SQLite ledger + CSV import | Plaid / live banks |
 | Immutable master + override layer | Auth / multi-user |
 | Accrual spend **and** checking cash-flow lanes | Investments / net worth |
-| MTD leak-check home + YTD Sankey & trends | Bill pay / money movement |
+| MTD actuals home + YTD cash, P&L, Sankey & trends | Bill pay / money movement |
 | Rules, splits, sinking funds, recurring bills | |
 
 ## Architecture
@@ -70,8 +70,8 @@ flowchart LR
   Rules[categorization_rules] --> Ledger
   Overrides[transaction_overrides] --> Ledger
   Splits[transaction_splits] --> Ledger
-  Ledger --> MTD[MTD leak check]
-  Ledger --> YTD[YTD Sankey and trends]
+  Ledger --> MTD[MTD actuals]
+  Ledger --> YTD[YTD cash and P&L]
   Ledger --> Workbench[Transactions workbench]
 ```
 
@@ -97,8 +97,8 @@ Binary **green / red** only — on pace vs. monthly limits (spend % vs. month el
 
 ## App tour (seeded demo)
 
-1. **MTD Leak Check** (`/`) — status summary, projected month-end net cash, variable bucket bars (click for transaction drawer), recurring bills, sinking funds, one-offs.
-2. **YTD Big Picture** (`/ytd`) — Sankey (click category nodes for merchant breakdown), monthly checking cash trend vs. target.
+1. **MTD Actuals** (`/`) — status summary, projected month-end net cash, variable bucket bars (click for transaction drawer), recurring bills, sinking funds, one-offs.
+2. **YTD Cash & P&L** (`/ytd`) — Sankey (click category nodes for merchant breakdown), monthly checking cash trend vs. target.
 3. **Transactions** (`/transactions`) — search/filter, inline overrides, rules from merchant, reset to master (master values shown).
 4. **Import** (`/import`) — tabbed intake: **bulk** CSV (dry-run + commit), **single** manual transaction, **loans** setup form. Template: `public/sample-import-template.csv`.
 5. **Loans** (`/loans`) — tracking only: balances, interest to date/YTD, lifetime & payoff savings (setup lives under Import → Loans).
@@ -108,7 +108,7 @@ When your real-world calendar is past the seeded data, APIs default **as-of** to
 
 ## Your data & backups
 
-Leak Check is **local-first**: your budget lives in a single **SQLite** file on your machine (a compact database format, like a spreadsheet file the app reads and writes). Nothing is uploaded to our servers, and your live database is **not** stored in Git.
+This budget app is **local-first**: your budget lives in a single **SQLite** file on your machine (a compact database format, like a spreadsheet file the app reads and writes). Nothing is uploaded to our servers, and your live database is **not** stored in Git.
 
 | Item | Location |
 |------|-----------|

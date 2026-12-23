@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Leak Check — Household Budget",
+  title: "Budget — Household P&L & Cash Flow",
   description:
-    "Local-first household budget and spending leak detection for sole earners.",
+    "Local-first household P&L, cash flow, and loans tracker.",
 };
 
 export default function RootLayout({
