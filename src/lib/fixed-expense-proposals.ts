@@ -1,5 +1,12 @@
+import { getDb } from "@/db/client";
+import { recurringBills } from "@/db/schema";
 import type { EffectiveLine } from "@/lib/ledger";
 import type { SpendClass } from "@/db/schema";
+import {
+  buildBucketSpendClassContext,
+  isDiscretionarySpendBucket,
+  type BucketSpendClassContext,
+} from "@/lib/spend-class";
 
 /**
  * Amount consistency: each charge must be within max(5% of median, $5).
@@ -14,8 +21,13 @@ export const GAP_DAYS_MIN = 28;
 export const GAP_DAYS_MAX = 35;
 export const DAY_OF_MONTH_SPREAD_MAX = 5;
 
+export const MISSING_RECURRING_BILL_MERCHANT = "__missing_recurring_bill__";
+
+export type CommitmentProposalKind = "missing_recurring_bill";
+
 export type FixedExpenseProposal = {
   proposalKey: string;
+  kind: CommitmentProposalKind;
   merchant: string;
   bucket: string;
   suggestedSpendClass: SpendClass;
@@ -40,8 +52,18 @@ export type ProposalLineInput = Pick<
   | "spendClass"
 >;
 
+export type CommitmentProposalContext = {
+  bucketCtx: BucketSpendClassContext;
+  /** Buckets that already have a row in `recurring_bills`. */
+  recurringBillBuckets: ReadonlySet<string>;
+};
+
 export function buildProposalKey(bucket: string, merchant: string): string {
   return `${bucket.trim().toLowerCase()}|${merchant.trim().toLowerCase()}`;
+}
+
+export function buildMissingRecurringBillProposalKey(bucket: string): string {
+  return buildProposalKey(bucket, MISSING_RECURRING_BILL_MERCHANT);
 }
 
 function monthKey(isoDate: string): string {
@@ -134,75 +156,130 @@ function isProposalExpenseLine(line: ProposalLineInput): boolean {
   );
 }
 
+function bucketExpenseLines(
+  lines: ProposalLineInput[],
+  bucket: string
+): ProposalLineInput[] {
+  return lines.filter((l) => isProposalExpenseLine(l) && l.bucket === bucket);
+}
+
+function dominantMerchant(lines: ProposalLineInput[]): string {
+  const counts = new Map<string, number>();
+  for (const line of lines) {
+    const m = stableMerchant(line);
+    counts.set(m, (counts.get(m) ?? 0) + 1);
+  }
+  let best = "";
+  let bestN = 0;
+  for (const [m, n] of counts) {
+    if (n > bestN) {
+      best = m;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
+function summarizeBucketCharges(lines: ProposalLineInput[]): {
+  typicalAmountCents: number;
+  typicalDayOfMonth?: number;
+  monthsSeen: string[];
+} {
+  const byMonth = new Map<string, ProposalLineInput>();
+  for (const line of lines) {
+    const mk = monthKey(line.date);
+    if (!byMonth.has(mk)) byMonth.set(mk, line);
+  }
+  const monthsSeen = [...byMonth.keys()].sort();
+  const monthLines = [...byMonth.values()];
+  const absAmounts = monthLines.map((l) => Math.abs(l.amountUsdCents));
+  const dates = monthLines.map((l) => l.date).sort();
+  const cadence = evaluateMonthlyCadence(dates);
+
+  return {
+    typicalAmountCents: median(absAmounts),
+    typicalDayOfMonth: cadence.typicalDayOfMonth,
+    monthsSeen,
+  };
+}
+
+/**
+ * Commitment suggestions only — never reclassify discretionary merchants from cadence.
+ * Proposes adding a recurring bill when a committed bucket has no `recurring_bills` row.
+ */
 export function detectFixedExpenseProposals(
   lines: ProposalLineInput[],
-  opts: { minConfidence?: number } = {}
+  opts: {
+    minConfidence?: number;
+    context?: CommitmentProposalContext;
+  } = {}
 ): FixedExpenseProposal[] {
   const minConfidence = opts.minConfidence ?? 0;
-  const groups = new Map<string, ProposalLineInput[]>();
+  const bucketCtx = opts.context?.bucketCtx ?? buildBucketSpendClassContext();
+  const recurringBillBuckets =
+    opts.context?.recurringBillBuckets ?? loadRecurringBillBuckets();
 
-  for (const line of lines) {
-    if (!isProposalExpenseLine(line)) continue;
-    const merchant = stableMerchant(line);
-    const key = buildProposalKey(line.bucket, merchant);
-    const list = groups.get(key) ?? [];
-    list.push(line);
-    groups.set(key, list);
+  const fixedBuckets = new Set<string>();
+  for (const [bucket, spendClass] of bucketCtx.byBucket) {
+    if (spendClass === "fixed" && !isDiscretionarySpendBucket(bucket, bucketCtx)) {
+      fixedBuckets.add(bucket);
+    }
   }
 
   const proposals: FixedExpenseProposal[] = [];
 
-  for (const [, groupLines] of groups) {
-    const bucket = groupLines[0].bucket;
-    const merchant = stableMerchant(groupLines[0]);
+  for (const bucket of fixedBuckets) {
+    if (recurringBillBuckets.has(bucket)) continue;
+    if (isDiscretionarySpendBucket(bucket, bucketCtx)) continue;
 
-    const alreadyFixed = groupLines.every((l) => l.spendClass === "fixed");
-    if (alreadyFixed) continue;
+    const bucketLines = bucketExpenseLines(lines, bucket);
+    if (!bucketLines.length) continue;
 
-    const byMonth = new Map<string, ProposalLineInput>();
-    for (const line of groupLines) {
-      const mk = monthKey(line.date);
-      if (!byMonth.has(mk)) byMonth.set(mk, line);
-    }
-    const monthsSeen = [...byMonth.keys()].sort();
-    if (monthsSeen.length < MIN_DISTINCT_MONTHS) continue;
+    const { typicalAmountCents, typicalDayOfMonth, monthsSeen } =
+      summarizeBucketCharges(bucketLines);
+    const merchant = dominantMerchant(bucketLines) || bucket;
 
-    const dates = [...byMonth.values()].map((l) => l.date).sort();
-    const cadence = evaluateMonthlyCadence(dates);
-    if (!cadence.ok) continue;
-
-    const absAmounts = [...byMonth.values()].map((l) =>
-      Math.abs(l.amountUsdCents)
-    );
-    if (!amountsWithinTolerance(absAmounts)) continue;
-
-    const typicalAmountCents = median(absAmounts);
-    const reasons: string[] = [
-      `Seen in ${monthsSeen.length} distinct months`,
-      cadence.detail,
-      `Amounts within max($${(AMOUNT_TOLERANCE_CENTS / 100).toFixed(0)}, ${AMOUNT_TOLERANCE_RATIO * 100}% of median)`,
+    const reasons = [
+      "This bucket is treated as committed spend (must be funded)",
+      "No recurring bill is linked in Settings for this bucket",
     ];
+    if (monthsSeen.length >= MIN_DISTINCT_MONTHS) {
+      reasons.push(`Charges seen in ${monthsSeen.length} distinct months`);
+    }
 
-    let confidence = 0.45;
-    confidence += Math.min(0.25, (monthsSeen.length - MIN_DISTINCT_MONTHS) * 0.05);
-    if (cadence.typicalDayOfMonth !== undefined) confidence += 0.15;
-    if (absAmounts.length >= MIN_DISTINCT_MONTHS) confidence += 0.1;
+    let confidence = 0.72;
+    if (monthsSeen.length >= MIN_DISTINCT_MONTHS) confidence += 0.1;
+    if (typicalDayOfMonth !== undefined) confidence += 0.08;
     confidence = Math.min(0.95, Math.round(confidence * 100) / 100);
 
     if (confidence < minConfidence) continue;
 
     proposals.push({
-      proposalKey: buildProposalKey(bucket, merchant),
+      proposalKey: buildMissingRecurringBillProposalKey(bucket),
+      kind: "missing_recurring_bill",
       merchant,
       bucket,
       suggestedSpendClass: "fixed",
       confidence,
       reasons,
       typicalAmountCents,
-      typicalDayOfMonth: cadence.typicalDayOfMonth,
+      typicalDayOfMonth,
       monthsSeen,
     });
   }
 
   return proposals.sort((a, b) => b.confidence - a.confidence);
+}
+
+function loadRecurringBillBuckets(): Set<string> {
+  const rows = getDb().select({ bucket: recurringBills.bucket }).from(recurringBills).all();
+  return new Set(rows.map((r) => r.bucket));
+}
+
+export function buildCommitmentProposalContext(): CommitmentProposalContext {
+  const rows = getDb().select({ bucket: recurringBills.bucket }).from(recurringBills).all();
+  return {
+    bucketCtx: buildBucketSpendClassContext(),
+    recurringBillBuckets: new Set(rows.map((r) => r.bucket)),
+  };
 }

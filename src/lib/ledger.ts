@@ -24,6 +24,7 @@ import {
   buildBucketSpendClassContext,
   isClassifiableExpense,
   resolveTransactionSpendClass,
+  spendClassLabel,
   type SpendClass,
 } from "@/lib/spend-class";
 
@@ -603,8 +604,8 @@ export function buildYtdSnapshot(
 
   const sankeyNodes: YtdSankeyNode[] = [
     { id: "income", label: "Income", valueCents: incomeCents },
-    { id: "fixed", label: "Fixed", valueCents: fixedCents },
-    { id: "variable", label: "Variable", valueCents: variableCents },
+    { id: "fixed", label: spendClassLabel("fixed"), valueCents: fixedCents },
+    { id: "variable", label: spendClassLabel("variable"), valueCents: variableCents },
     { id: "one_off", label: "One-offs", valueCents: oneOffCents },
     {
       id: "surplus",

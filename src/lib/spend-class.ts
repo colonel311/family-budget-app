@@ -8,6 +8,16 @@ import {
 
 export type { SpendClass } from "@/db/schema";
 
+/** UI labels — DB still stores `fixed` | `variable` (committed vs discretionary). */
+export const SPEND_CLASS_LABELS: Record<SpendClass, string> = {
+  fixed: "Committed",
+  variable: "Discretionary",
+};
+
+export function spendClassLabel(spendClass: SpendClass): string {
+  return SPEND_CLASS_LABELS[spendClass];
+}
+
 /** Legacy alias — monthly cadence maps to fixed vs discretionary variable spend. */
 export type ExpenseCadence = SpendClass;
 
@@ -52,6 +62,14 @@ export function resolveBucketSpendClass(
   ctx: BucketSpendClassContext
 ): SpendClass {
   return ctx.byBucket.get(bucket) ?? "variable";
+}
+
+/** Discretionary buckets must never receive auto fixed/committed proposals. */
+export function isDiscretionarySpendBucket(
+  bucket: string,
+  ctx: BucketSpendClassContext
+): boolean {
+  return resolveBucketSpendClass(bucket, ctx) === "variable";
 }
 
 export function isClassifiableExpense(line: SpendClassLineInput): boolean {
