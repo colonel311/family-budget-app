@@ -102,30 +102,25 @@ export type MappedTransaction = {
   sourceId: string;
 };
 
-function rowSourceId(
+export function rowTransactionFingerprint(
   row: CsvRow,
   mapping: ColumnMapping,
-  rowIndex: number,
   accountingSigns: boolean
 ): string {
-  const fromColumn = mapping.sourceId
-    ? (row[mapping.sourceId] ?? "").trim()
-    : "";
-  if (fromColumn) return fromColumn;
-
   const amountCents = accountingSigns
     ? -parseAmountToCents(row[mapping.amount])
     : parseAmountToCents(row[mapping.amount]);
+  return [
+    normalizeBankDate(row[mapping.date]),
+    row[mapping.account].trim(),
+    row[mapping.merchant].trim(),
+    String(amountCents),
+  ].join("|");
+}
+
+function fallbackSourceId(fingerprint: string, occurrence: number): string {
   return createHash("sha256")
-    .update(
-      [
-        normalizeBankDate(row[mapping.date]),
-        row[mapping.account],
-        row[mapping.merchant],
-        String(amountCents),
-        String(rowIndex),
-      ].join("|")
-    )
+    .update(`${fingerprint}|${occurrence}`)
     .digest("hex")
     .slice(0, 24);
 }
@@ -144,9 +139,24 @@ export function mapRows(
 ): MappedTransaction[] {
   validateColumnMapping(rows, mapping);
   const out: MappedTransaction[] = [];
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-    const row = rows[rowIndex];
-    const sourceId = rowSourceId(row, mapping, rowIndex, accountingSigns);
+  const occurrenceByFingerprint = new Map<string, number>();
+  for (const row of rows) {
+    const fromColumn = mapping.sourceId
+      ? (row[mapping.sourceId] ?? "").trim()
+      : "";
+    let sourceId: string;
+    if (fromColumn) {
+      sourceId = fromColumn;
+    } else {
+      const fingerprint = rowTransactionFingerprint(
+        row,
+        mapping,
+        accountingSigns
+      );
+      const occurrence = (occurrenceByFingerprint.get(fingerprint) ?? 0) + 1;
+      occurrenceByFingerprint.set(fingerprint, occurrence);
+      sourceId = fallbackSourceId(fingerprint, occurrence);
+    }
 
     const id = deterministicId(source, sourceId);
     out.push({

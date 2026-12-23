@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { closeDatabase } from "@/db/client";
 import {
   commitImport,
   mapRows,
@@ -123,5 +124,115 @@ describe("import duplicates and commit", () => {
     const second = commitImport(mapped);
     expect(second.inserted).toBe(0);
     expect(second.skipped).toBe(2);
+  });
+});
+
+describe("overlapping exports without Transaction ID", () => {
+  const source = "csv_upload";
+
+  function resetDb() {
+    closeDatabase();
+    if (fs.existsSync(testDb)) fs.unlinkSync(testDb);
+    execSync("npx tsx src/db/migrate.ts", { env: { ...process.env } });
+  }
+
+  const groceries = {
+    Date: "2025-12-10",
+    Account: "Chase",
+    Merchant: "WHOLE FOODS",
+    Description: "Groceries",
+    Amount: "-82.40",
+  };
+  const gas = {
+    Date: "2025-12-05",
+    Account: "Chase",
+    Merchant: "SHELL",
+    Description: "Gas",
+    Amount: "-45.00",
+  };
+  const coffee1 = {
+    Date: "12/01/2025",
+    Account: "Chase",
+    Merchant: "COFFEE SHOP",
+    Description: "Latte",
+    Amount: "-5.00",
+  };
+  const coffee2 = {
+    Date: "12/01/2025",
+    Account: "Chase",
+    Merchant: "COFFEE SHOP",
+    Description: "Second latte",
+    Amount: "-5.00",
+  };
+  const baseExport = [groceries, gas, coffee1, coffee2];
+
+  const newerTxn = {
+    Date: "2025-12-15",
+    Account: "Chase",
+    Merchant: "AMAZON",
+    Description: "New purchase",
+    Amount: "-29.99",
+  };
+
+  beforeEach(() => {
+    resetDb();
+  });
+
+  function idsByMerchant(mapped: ReturnType<typeof mapRows>) {
+    return Object.fromEntries(mapped.map((m) => [m.merchantRaw, m.id]));
+  }
+
+  it("keeps stable ids when newer rows are prepended", () => {
+    const original = mapRows(baseExport, mapping, source);
+    const prepended = mapRows([newerTxn, ...baseExport], mapping, source);
+
+    const originalIds = idsByMerchant(original);
+    const prependedIds = idsByMerchant(prepended);
+    expect(prependedIds["WHOLE FOODS"]).toBe(originalIds["WHOLE FOODS"]);
+    expect(prependedIds.SHELL).toBe(originalIds.SHELL);
+
+    const originalCoffeeIds = original
+      .filter((m) => m.merchantRaw === "COFFEE SHOP")
+      .map((m) => m.id)
+      .sort();
+    const prependedCoffeeIds = prepended
+      .filter((m) => m.merchantRaw === "COFFEE SHOP")
+      .map((m) => m.id)
+      .sort();
+    expect(prependedCoffeeIds).toEqual(originalCoffeeIds);
+
+    expect(commitImport(original).inserted).toBe(4);
+    const second = commitImport(prepended);
+    expect(second.inserted).toBe(1);
+    expect(second.skipped).toBe(4);
+  });
+
+  it("keeps stable ids when newer rows are interleaved", () => {
+    const original = mapRows(baseExport, mapping, source);
+    const interleaved = mapRows(
+      [groceries, newerTxn, gas, coffee1, coffee2],
+      mapping,
+      source
+    );
+
+    const originalIds = idsByMerchant(original);
+    const interleavedIds = idsByMerchant(interleaved);
+    expect(interleavedIds["WHOLE FOODS"]).toBe(originalIds["WHOLE FOODS"]);
+    expect(interleavedIds.SHELL).toBe(originalIds.SHELL);
+
+    const originalCoffeeIds = original
+      .filter((m) => m.merchantRaw === "COFFEE SHOP")
+      .map((m) => m.id)
+      .sort();
+    const interleavedCoffeeIds = interleaved
+      .filter((m) => m.merchantRaw === "COFFEE SHOP")
+      .map((m) => m.id)
+      .sort();
+    expect(interleavedCoffeeIds).toEqual(originalCoffeeIds);
+
+    expect(commitImport(original).inserted).toBe(4);
+    const second = commitImport(interleaved);
+    expect(second.inserted).toBe(1);
+    expect(second.skipped).toBe(4);
   });
 });
