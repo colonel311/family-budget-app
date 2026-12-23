@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { getDbPath, getSqlite } from "./client";
+import { seedCommitmentDemoBuckets } from "./seed-commitment-demo";
 import { deterministicId } from "@/lib/import-csv";
 
 function runMigrate() {
@@ -121,6 +122,17 @@ function main() {
     if (m === 9) {
       add(year, m, 6, "Chase Checking", "BONUS PAYROLL", "Quarterly bonus", 250000);
     }
+    for (const demo of seedCommitmentDemoBuckets) {
+      add(
+        year,
+        m,
+        demo.dayOfMonth,
+        demo.account,
+        demo.merchant,
+        demo.description,
+        demo.amountCents
+      );
+    }
   }
 
   for (const t of txns) {
@@ -148,6 +160,9 @@ function main() {
     ["ally auto", "Auto Loan", "expense"],
     ["peds urgent", "Medical", "expense"],
     ["home depot", "Home Maintenance", "expense"],
+    ...seedCommitmentDemoBuckets.map(
+      (d) => [d.rulePattern, d.bucket, "expense"] as const
+    ),
   ] as const;
 
   const insertRule = sqlite.prepare(
@@ -173,6 +188,9 @@ function main() {
     ["Utilities", 15000, "fixed"],
     ["Auto Insurance", 14200, "fixed"],
     ["Auto Loan", 38666, "fixed"],
+    ...seedCommitmentDemoBuckets.map(
+      (d) => [d.bucket, d.monthlyLimitCents, "fixed"] as const
+    ),
   ] as const;
   const insertLimit = sqlite.prepare(
     `INSERT INTO category_limits (bucket, monthly_limit_cents, spend_class) VALUES (?, ?, ?)`
