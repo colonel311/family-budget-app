@@ -57,7 +57,25 @@ export default function HomePage() {
           />
         </div>
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
+            <span className="block text-xs uppercase tracking-wide">Committed MTD</span>
+            <span className="mt-1 block text-2xl font-semibold text-ink">
+              {formatUsd(-snap.fixedSpendMtdCents)}
+            </span>
+            <span className="mt-1 block text-xs">
+              Must-fund costs (bills, loans, contractual)
+            </span>
+          </p>
+          <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
+            <span className="block text-xs uppercase tracking-wide">Discretionary MTD</span>
+            <span className="mt-1 block text-2xl font-semibold text-ink">
+              {formatUsd(-snap.variableSpendMtdCents)}
+            </span>
+            <span className="mt-1 block text-xs">
+              Spend you can influence week to week
+            </span>
+          </p>
           <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
             <span className="block text-xs uppercase tracking-wide">Projected month-end net cash</span>
             <span className="mt-1 block text-2xl font-semibold text-ink">
@@ -81,7 +99,10 @@ export default function HomePage() {
       <SuggestedFixedExpensesPanel minConfidence={0.55} compact />
 
       <section>
-        <h3 className="mb-3 text-lg font-semibold">Variable spend buckets</h3>
+        <h3 className="mb-3 text-lg font-semibold">Discretionary spend buckets</h3>
+        <p className="mb-3 text-sm text-ink-muted">
+          Variable limits — not committed obligations.
+        </p>
         <div className="grid gap-3">
           {snap.variableBuckets.map((b) => (
             <ProgressRow

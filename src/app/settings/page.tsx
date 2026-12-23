@@ -111,7 +111,10 @@ export default function SettingsPage() {
       </label>
 
       <section>
-        <h3 className="font-medium">Variable category limits</h3>
+        <h3 className="font-medium">Discretionary category limits</h3>
+        <p className="mt-1 text-xs text-ink-muted">
+          Groceries, dining, and similar buckets stay discretionary unless you mark them committed in data.
+        </p>
         <ul className="mt-2 space-y-2">
           {data.categoryLimits.map((row, idx) => (
             <li key={row.bucket} className="flex items-center gap-2 text-sm">

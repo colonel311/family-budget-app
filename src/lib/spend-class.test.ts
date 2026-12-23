@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   isClassifiableExpense,
+  isDiscretionarySpendBucket,
   resolveBucketSpendClass,
   resolveTransactionSpendClass,
+  spendClassLabel,
   type BucketSpendClassContext,
 } from "./spend-class";
 
@@ -50,6 +52,17 @@ describe("spend class rules", () => {
         excluded: false,
       })
     ).toBe(false);
+  });
+
+  it("labels fixed as committed and variable as discretionary", () => {
+    expect(spendClassLabel("fixed")).toBe("Committed");
+    expect(spendClassLabel("variable")).toBe("Discretionary");
+  });
+
+  it("treats variable buckets as discretionary for proposal gating", () => {
+    const map = ctx({ "Dining Out": "variable", Utilities: "fixed" });
+    expect(isDiscretionarySpendBucket("Dining Out", map)).toBe(true);
+    expect(isDiscretionarySpendBucket("Utilities", map)).toBe(false);
   });
 
   it("applies per-transaction override before bucket default", () => {

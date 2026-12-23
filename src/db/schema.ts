@@ -111,7 +111,7 @@ export const sinkingFunds = sqliteTable("sinking_funds", {
   monthlyReserveCents: integer("monthly_reserve_cents").notNull(),
 });
 
-/** User dismissed fixed-expense proposals — keyed by bucket|merchant (see buildProposalKey). */
+/** User dismissed commitment proposals — keyed by bucket|token (see buildProposalKey). */
 export const classificationDismissals = sqliteTable(
   "classification_dismissals",
   {

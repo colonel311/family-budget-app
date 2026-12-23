@@ -124,6 +124,16 @@ describe("ledger invariants", () => {
     expect(snap.variableSpendMtdCents).toBeGreaterThan(0);
   });
 
+  it("does not propose discretionary dining or grocery merchants from seed", async () => {
+    const { getFixedExpenseProposals } = await import("./classification-proposals");
+    const proposals = getFixedExpenseProposals(0);
+    for (const p of proposals) {
+      expect(p.bucket).not.toBe("Dining Out");
+      expect(p.bucket).not.toBe("Groceries");
+      expect(p.merchant.toLowerCase()).not.toMatch(/starbucks|chipotle|costco/);
+    }
+  });
+
   it("reconciles MTD dashboard buckets with ledger", async () => {
     const { buildMtdSnapshot, reconcileTotals, getEffectiveLedger, bucketSpendCents } =
       await import("./ledger");
