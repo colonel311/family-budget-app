@@ -96,6 +96,34 @@ describe("ledger invariants", () => {
     expect(transferSpend).not.toBe(0);
   });
 
+  it("tags recurring bill spend as fixed and bucket limits as variable", async () => {
+    const { getEffectiveLedger } = await import("./ledger");
+    const lines = getEffectiveLedger({
+      startDate: "2025-06-01",
+      endDate: "2025-06-30",
+    });
+    const comcast = lines.find((l) => l.merchantRaw.includes("COMCAST"));
+    const costco = lines.find((l) => l.merchantRaw.includes("COSTCO"));
+    expect(comcast?.spendClass).toBe("fixed");
+    expect(costco?.spendClass).toBe("variable");
+  });
+
+  it("exposes fixed vs variable MTD totals from ledger classification", async () => {
+    const { buildMtdSnapshot, spendClassTotalCents, getEffectiveLedger } =
+      await import("./ledger");
+    const snap = buildMtdSnapshot(2025, 6, "2025-06-30");
+    const lines = getEffectiveLedger({
+      startDate: "2025-06-01",
+      endDate: "2025-06-30",
+    });
+    expect(snap.fixedSpendMtdCents).toBe(spendClassTotalCents(lines, "fixed"));
+    expect(snap.variableSpendMtdCents).toBe(
+      spendClassTotalCents(lines, "variable")
+    );
+    expect(snap.fixedSpendMtdCents).toBeGreaterThan(0);
+    expect(snap.variableSpendMtdCents).toBeGreaterThan(0);
+  });
+
   it("reconciles MTD dashboard buckets with ledger", async () => {
     const { buildMtdSnapshot, reconcileTotals, getEffectiveLedger, bucketSpendCents } =
       await import("./ledger");

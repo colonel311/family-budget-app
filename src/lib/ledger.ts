@@ -20,6 +20,14 @@ import {
   parseIsoDate,
   todayIsoDate,
 } from "@/lib/dates";
+import {
+  buildBucketSpendClassContext,
+  isClassifiableExpense,
+  resolveTransactionSpendClass,
+  type SpendClass,
+} from "@/lib/spend-class";
+
+export type { SpendClass } from "@/lib/spend-class";
 
 export type EffectiveLine = {
   masterId: string;
@@ -39,6 +47,8 @@ export type EffectiveLine = {
   hasSplits: boolean;
   source: string;
   sourceId: string;
+  /** Fixed vs variable for expense lines; null when not classifiable (income, transfers, etc.). */
+  spendClass: SpendClass | null;
 };
 
 export type LedgerFilters = {
@@ -47,6 +57,7 @@ export type LedgerFilters = {
   account?: string;
   bucket?: string;
   kind?: TransactionKind;
+  spendClass?: SpendClass;
   uncategorizedOnly?: boolean;
   overriddenOnly?: boolean;
   oneOffOnly?: boolean;
@@ -103,7 +114,29 @@ export function getEffectiveLedger(
     splitsByMaster.set(s.masterTransactionId, list);
   }
 
+  const spendCtx = buildBucketSpendClassContext();
   const lines: EffectiveLine[] = [];
+
+  const attachSpendClass = (
+    partial: Omit<EffectiveLine, "spendClass"> & {
+      spendClassOverride?: SpendClass | null;
+    }
+  ): EffectiveLine => {
+    const { spendClassOverride, ...rest } = partial;
+    return {
+      ...rest,
+      spendClass: resolveTransactionSpendClass(
+        {
+          bucket: rest.bucket,
+          kind: rest.kind,
+          amountUsdCents: rest.amountUsdCents,
+          excluded: rest.excluded,
+          spendClassOverride,
+        },
+        spendCtx
+      ),
+    };
+  };
 
   for (const m of masters) {
     const ov = overrideByMaster.get(m.id);
@@ -115,56 +148,63 @@ export function getEffectiveLedger(
           ov.kind ||
           ov.merchantDisplay ||
           ov.oneOff ||
+          ov.spendClass ||
           ov.notes ||
           ov.excluded)
     );
 
     if (ov?.excluded) {
-      lines.push({
-        masterId: m.id,
-        splitId: null,
-        date: m.date,
-        account: m.account,
-        merchantRaw: m.merchantRaw,
-        descriptionRaw: m.descriptionRaw,
-        merchantDisplay:
-          ov.merchantDisplay ?? m.merchantRaw,
-        amountUsdCents: m.amountUsdCents,
-        bucket: ov.bucket ?? "Excluded",
-        kind: ov.kind ?? "expense",
-        oneOff: ov.oneOff,
-        excluded: true,
-        notes: ov.notes,
-        hasOverride,
-        hasSplits,
-        source: m.source,
-        sourceId: m.sourceId,
-      });
-      continue;
-    }
-
-    if (hasSplits) {
-      for (const sp of masterSplits) {
-        lines.push({
+      lines.push(
+        attachSpendClass({
           masterId: m.id,
-          splitId: sp.id,
+          splitId: null,
           date: m.date,
           account: m.account,
           merchantRaw: m.merchantRaw,
           descriptionRaw: m.descriptionRaw,
           merchantDisplay:
-            ov?.merchantDisplay ?? m.merchantRaw,
-          amountUsdCents: sp.amountUsdCents,
-          bucket: sp.bucket,
-          kind: sp.kind,
-          oneOff: ov?.oneOff ?? false,
-          excluded: false,
-          notes: sp.notes ?? ov?.notes ?? null,
+            ov.merchantDisplay ?? m.merchantRaw,
+          amountUsdCents: m.amountUsdCents,
+          bucket: ov.bucket ?? "Excluded",
+          kind: ov.kind ?? "expense",
+          oneOff: ov.oneOff,
+          excluded: true,
+          notes: ov.notes,
           hasOverride,
-          hasSplits: true,
+          hasSplits,
           source: m.source,
           sourceId: m.sourceId,
-        });
+          spendClassOverride: ov.spendClass,
+        })
+      );
+      continue;
+    }
+
+    if (hasSplits) {
+      for (const sp of masterSplits) {
+        lines.push(
+          attachSpendClass({
+            masterId: m.id,
+            splitId: sp.id,
+            date: m.date,
+            account: m.account,
+            merchantRaw: m.merchantRaw,
+            descriptionRaw: m.descriptionRaw,
+            merchantDisplay:
+              ov?.merchantDisplay ?? m.merchantRaw,
+            amountUsdCents: sp.amountUsdCents,
+            bucket: sp.bucket,
+            kind: sp.kind,
+            oneOff: ov?.oneOff ?? false,
+            excluded: false,
+            notes: sp.notes ?? ov?.notes ?? null,
+            hasOverride,
+            hasSplits: true,
+            source: m.source,
+            sourceId: m.sourceId,
+            spendClassOverride: ov?.spendClass,
+          })
+        );
       }
       continue;
     }
@@ -182,25 +222,28 @@ export function getEffectiveLedger(
     const bucket = ov?.bucket ?? base.bucket;
     const kind = ov?.kind ?? base.kind;
 
-    lines.push({
-      masterId: m.id,
-      splitId: null,
-      date: m.date,
-      account: m.account,
-      merchantRaw: m.merchantRaw,
-      descriptionRaw: m.descriptionRaw,
-      merchantDisplay: ov?.merchantDisplay ?? m.merchantRaw,
-      amountUsdCents: m.amountUsdCents,
-      bucket,
-      kind,
-      oneOff: ov?.oneOff ?? false,
-      excluded: false,
-      notes: ov?.notes ?? null,
-      hasOverride,
-      hasSplits: false,
-      source: m.source,
-      sourceId: m.sourceId,
-    });
+    lines.push(
+      attachSpendClass({
+        masterId: m.id,
+        splitId: null,
+        date: m.date,
+        account: m.account,
+        merchantRaw: m.merchantRaw,
+        descriptionRaw: m.descriptionRaw,
+        merchantDisplay: ov?.merchantDisplay ?? m.merchantRaw,
+        amountUsdCents: m.amountUsdCents,
+        bucket,
+        kind,
+        oneOff: ov?.oneOff ?? false,
+        excluded: false,
+        notes: ov?.notes ?? null,
+        hasOverride,
+        hasSplits: false,
+        source: m.source,
+        sourceId: m.sourceId,
+        spendClassOverride: ov?.spendClass,
+      })
+    );
   }
 
   let filtered = lines;
@@ -209,6 +252,9 @@ export function getEffectiveLedger(
   }
   if (filters.kind) {
     filtered = filtered.filter((l) => l.kind === filters.kind);
+  }
+  if (filters.spendClass) {
+    filtered = filtered.filter((l) => l.spendClass === filters.spendClass);
   }
   if (filters.uncategorizedOnly) {
     filtered = filtered.filter((l) => l.bucket === "Uncategorized");
@@ -266,6 +312,16 @@ export function bucketSpendCents(lines: EffectiveLine[], bucket: string): number
   return Math.abs(spent);
 }
 
+/** Sum abs expense cents for lines tagged with a spend class (fixed vs variable). */
+export function spendClassTotalCents(
+  lines: EffectiveLine[],
+  spendClass: SpendClass
+): number {
+  return Math.abs(
+    sumCents(lines, (l) => l.spendClass === spendClass && isClassifiableExpense(l))
+  );
+}
+
 /** Cash flow on cash accounts only */
 export function cashAccountFlowCents(lines: EffectiveLine[]): number {
   return sumCents(lines, (l) => isCashAccount(l.account));
@@ -319,6 +375,8 @@ export type MtdSnapshot = {
   mtdCashFlowCents: number;
   projectedMonthEndCashCents: number;
   cashHealth: "green" | "red";
+  fixedSpendMtdCents: number;
+  variableSpendMtdCents: number;
   variableBuckets: {
     bucket: string;
     limitCents: number;
@@ -326,6 +384,7 @@ export type MtdSnapshot = {
     pctUsed: number;
     pctElapsed: number;
     health: "green" | "red";
+    spendClass: SpendClass;
   }[];
   recurringBills: {
     id: number;
@@ -373,7 +432,10 @@ export function buildMtdSnapshot(
 
   const limits = getCategoryLimits();
   const pctElapsed = elapsed * 100;
-  const variableBuckets = limits.map((lim) => {
+  const variableBucketLimits = limits.filter(
+    (lim) => (lim.spendClass ?? "variable") === "variable"
+  );
+  const variableBuckets = variableBucketLimits.map((lim) => {
     const spent = bucketSpendCents(lines, lim.bucket);
     const pctUsed = lim.monthlyLimitCents
       ? (spent / lim.monthlyLimitCents) * 100
@@ -390,8 +452,12 @@ export function buildMtdSnapshot(
         start,
         asOf
       ),
+      spendClass: "variable" as const,
     };
   });
+
+  const fixedSpendMtdCents = spendClassTotalCents(lines, "fixed");
+  const variableSpendMtdCents = spendClassTotalCents(lines, "variable");
 
   const bills = getRecurringBills();
   const recurringBillRows = bills.map((bill) => {
@@ -460,6 +526,8 @@ export function buildMtdSnapshot(
     mtdCashFlowCents: mtdCash,
     projectedMonthEndCashCents: projected,
     cashHealth,
+    fixedSpendMtdCents,
+    variableSpendMtdCents,
     variableBuckets,
     recurringBills: recurringBillRows,
     sinkingFunds: sinkingRows,
@@ -508,9 +576,7 @@ export function buildYtdSnapshot(
     sumCents(lines, (l) => l.kind === "income" && l.amountUsdCents > 0)
   );
 
-  const fixedBuckets = getRecurringBills().map((b) => b.bucket);
-  const variableBuckets = getCategoryLimits().map((c) => c.bucket);
-  const sinkingBuckets = getSinkingFunds().map((s) => s.bucket);
+  const spendCtx = buildBucketSpendClassContext();
 
   let fixedCents = 0;
   let variableCents = 0;
@@ -519,20 +585,15 @@ export function buildYtdSnapshot(
   const bucketTotals = new Map<string, number>();
 
   for (const l of lines) {
-    if (l.excluded) continue;
-    if (l.kind !== "expense" || l.amountUsdCents >= 0) continue;
+    if (!isClassifiableExpense(l)) continue;
     const abs = Math.abs(l.amountUsdCents);
     bucketTotals.set(l.bucket, (bucketTotals.get(l.bucket) ?? 0) + abs);
 
     if (l.oneOff) {
       oneOffCents += abs;
-    } else if (fixedBuckets.includes(l.bucket) || sinkingBuckets.includes(l.bucket)) {
+    } else if (l.spendClass === "fixed") {
       fixedCents += abs;
-    } else if (variableBuckets.includes(l.bucket)) {
-      variableCents += abs;
-    } else if (l.bucket === "Uncategorized") {
-      variableCents += abs;
-    } else {
+    } else if (l.spendClass === "variable") {
       variableCents += abs;
     }
   }
@@ -566,10 +627,17 @@ export function buildYtdSnapshot(
   for (const [bucket, cents] of bucketTotals) {
     const id = `bucket:${bucket}`;
     sankeyNodes.push({ id, label: bucket, valueCents: cents });
-    let parent = "variable";
-    if (fixedBuckets.includes(bucket) || sinkingBuckets.includes(bucket)) {
-      parent = "fixed";
-    }
+    const bucketClass =
+      resolveTransactionSpendClass(
+        {
+          bucket,
+          kind: "expense",
+          amountUsdCents: -1,
+          excluded: false,
+        },
+        spendCtx
+      ) ?? "variable";
+    const parent: "fixed" | "variable" = bucketClass;
     const oneOffShare = lines
       .filter(
         (l) =>
