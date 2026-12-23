@@ -5,6 +5,7 @@ import {
   DataPersistencePanel,
   type BackupRow,
 } from "@/components/settings/DataPersistencePanel";
+import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
 import { formatUsd, parseUsdToCents } from "@/lib/money";
 
 type SettingsPayload = {
@@ -96,6 +97,8 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <h2 className="text-xl font-semibold">Budget settings</h2>
+
+      <SuggestedFixedExpensesPanel minConfidence={0.5} />
 
       <label className="block text-sm">
         Monthly net cash target (checking)
