@@ -35,6 +35,62 @@ export function parseAmountToCents(raw: string): number {
   return negative ? -Math.abs(cents) : cents;
 }
 
+/** Normalize common US bank CSV date strings to ISO `YYYY-MM-DD`. */
+export function normalizeBankDate(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (slash) {
+    const mm = slash[1].padStart(2, "0");
+    const dd = slash[2].padStart(2, "0");
+    return `${slash[3]}-${mm}-${dd}`;
+  }
+  const dash = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(trimmed);
+  if (dash) {
+    const mm = dash[1].padStart(2, "0");
+    const dd = dash[2].padStart(2, "0");
+    return `${dash[3]}-${mm}-${dd}`;
+  }
+  throw new Error(`Invalid date: ${raw}`);
+}
+
+const REQUIRED_MAPPING_KEYS = [
+  "date",
+  "account",
+  "merchant",
+  "amount",
+] as const satisfies readonly (keyof ColumnMapping)[];
+
+export function validateColumnMapping(
+  rows: CsvRow[],
+  mapping: ColumnMapping
+): void {
+  for (const field of REQUIRED_MAPPING_KEYS) {
+    const header = mapping[field];
+    if (typeof header !== "string" || !header.trim()) {
+      throw new Error(`Column mapping missing required field: ${field}`);
+    }
+  }
+  if (typeof mapping.description !== "string") {
+    throw new Error("Column mapping missing required field: description");
+  }
+  if (rows.length === 0) return;
+  const headers = new Set(Object.keys(rows[0]));
+  for (const field of [...REQUIRED_MAPPING_KEYS, "description"] as const) {
+    const header = mapping[field].trim();
+    if (header && !headers.has(header)) {
+      throw new Error(`CSV missing mapped column "${header}" for ${field}`);
+    }
+  }
+  if (mapping.sourceId?.trim() && !headers.has(mapping.sourceId.trim())) {
+    throw new Error(
+      `CSV missing mapped column "${mapping.sourceId.trim()}" for sourceId`
+    );
+  }
+}
+
 export type MappedTransaction = {
   id: string;
   date: string;
@@ -46,32 +102,56 @@ export type MappedTransaction = {
   sourceId: string;
 };
 
+function rowSourceId(
+  row: CsvRow,
+  mapping: ColumnMapping,
+  rowIndex: number,
+  accountingSigns: boolean
+): string {
+  const fromColumn = mapping.sourceId
+    ? (row[mapping.sourceId] ?? "").trim()
+    : "";
+  if (fromColumn) return fromColumn;
+
+  const amountCents = accountingSigns
+    ? -parseAmountToCents(row[mapping.amount])
+    : parseAmountToCents(row[mapping.amount]);
+  return createHash("sha256")
+    .update(
+      [
+        normalizeBankDate(row[mapping.date]),
+        row[mapping.account],
+        row[mapping.merchant],
+        String(amountCents),
+        String(rowIndex),
+      ].join("|")
+    )
+    .digest("hex")
+    .slice(0, 24);
+}
+
+export function transactionFingerprint(m: MappedTransaction): string {
+  return [m.date, m.account, m.merchantRaw, String(m.amountUsdCents)].join(
+    "|"
+  );
+}
+
 export function mapRows(
   rows: CsvRow[],
   mapping: ColumnMapping,
   source: string,
   accountingSigns = false
 ): MappedTransaction[] {
+  validateColumnMapping(rows, mapping);
   const out: MappedTransaction[] = [];
-  for (const row of rows) {
-    const sourceId =
-      (mapping.sourceId ? row[mapping.sourceId] : undefined) ??
-      createHash("sha256")
-        .update(
-          [
-            row[mapping.date],
-            row[mapping.account],
-            row[mapping.merchant],
-            row[mapping.amount],
-          ].join("|")
-        )
-        .digest("hex")
-        .slice(0, 24);
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    const row = rows[rowIndex];
+    const sourceId = rowSourceId(row, mapping, rowIndex, accountingSigns);
 
     const id = deterministicId(source, sourceId);
     out.push({
       id,
-      date: row[mapping.date].trim(),
+      date: normalizeBankDate(row[mapping.date]),
       account: row[mapping.account].trim(),
       merchantRaw: row[mapping.merchant].trim(),
       descriptionRaw: (row[mapping.description] ?? "").trim(),
@@ -85,6 +165,11 @@ export function mapRows(
   return out;
 }
 
+export type SameFileDuplicateGroup = {
+  fingerprint: string;
+  ids: string[];
+};
+
 export function previewImport(
   mapped: MappedTransaction[]
 ): {
@@ -92,6 +177,8 @@ export function previewImport(
   newCount: number;
   duplicateCount: number;
   duplicates: string[];
+  sameFileDuplicateCount: number;
+  sameFileDuplicateGroups: SameFileDuplicateGroup[];
 } {
   const db = getDb();
   const existing = db.select().from(masterTransactions).all();
@@ -105,11 +192,30 @@ export function previewImport(
       newCount += 1;
     }
   }
+
+  const groups = new Map<string, string[]>();
+  for (const m of mapped) {
+    const fp = transactionFingerprint(m);
+    const list = groups.get(fp) ?? [];
+    list.push(m.id);
+    groups.set(fp, list);
+  }
+  const sameFileDuplicateGroups: SameFileDuplicateGroup[] = [];
+  let sameFileDuplicateCount = 0;
+  for (const [fingerprint, ids] of groups) {
+    if (ids.length > 1) {
+      sameFileDuplicateGroups.push({ fingerprint, ids });
+      sameFileDuplicateCount += ids.length;
+    }
+  }
+
   return {
     total: mapped.length,
     newCount,
     duplicateCount: duplicates.length,
     duplicates,
+    sameFileDuplicateCount,
+    sameFileDuplicateGroups,
   };
 }
 
