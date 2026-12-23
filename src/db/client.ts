@@ -99,6 +99,10 @@ CREATE TABLE IF NOT EXISTS loans (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS classification_dismissals (
+  proposal_key TEXT PRIMARY KEY NOT NULL,
+  dismissed_at TEXT NOT NULL
+);
 `;
 
 export function getSqlite(): Database.Database {

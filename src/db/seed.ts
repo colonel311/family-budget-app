@@ -65,6 +65,7 @@ function main() {
   sqlite.exec("DELETE FROM recurring_bills");
   sqlite.exec("DELETE FROM sinking_funds");
   sqlite.exec("DELETE FROM budget_settings");
+  sqlite.exec("DELETE FROM classification_dismissals");
 
   const importedAt = new Date().toISOString();
   const year = 2025;

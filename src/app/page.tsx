@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { HealthBadge } from "@/components/HealthBadge";
 import { ProgressRow } from "@/components/ProgressRow";
 import { Drawer } from "@/components/Drawer";
+import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
 import { formatUsd } from "@/lib/money";
 import type { EffectiveLine, MtdSnapshot } from "@/lib/ledger";
 
@@ -76,6 +77,8 @@ export default function HomePage() {
           </p>
         </div>
       </section>
+
+      <SuggestedFixedExpensesPanel minConfidence={0.55} compact />
 
       <section>
         <h3 className="mb-3 text-lg font-semibold">Variable spend buckets</h3>
