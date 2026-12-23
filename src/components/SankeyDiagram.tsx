@@ -7,6 +7,10 @@ import { formatUsd } from "@/lib/money";
 type NodeIn = { id: string; label: string; valueCents: number };
 type LinkIn = { source: string; target: string; valueCents: number };
 
+const CHART_WIDTH = 680;
+const CHART_HEIGHT = 360;
+const MARGIN = { top: 22, right: 16, bottom: 12, left: 12 };
+
 export function SankeyDiagram({
   nodes,
   links,
@@ -37,10 +41,10 @@ export function SankeyDiagram({
       }));
     const sk = sankey<SankeyNodeDatum, SankeyLinkDatum>()
       .nodeWidth(12)
-      .nodePadding(16)
+      .nodePadding(18)
       .extent([
-        [8, 8],
-        [480, 320],
+        [MARGIN.left, MARGIN.top],
+        [CHART_WIDTH - MARGIN.right, CHART_HEIGHT - MARGIN.bottom],
       ]);
     return sk({ nodes: sn, links: sl });
   }, [nodes, links]);
@@ -49,7 +53,10 @@ export function SankeyDiagram({
 
   return (
     <div className="relative overflow-x-auto rounded-xl bg-white p-2 ring-1 ring-slate-200">
-      <svg viewBox="0 0 500 336" className="h-auto w-full min-w-[500px]">
+      <svg
+        viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+        className="h-auto w-full min-w-[500px]"
+      >
         {layout.links.map((link, i) => {
           const path = sankeyLinkHorizontal()(link);
           if (!path) return null;
@@ -74,6 +81,10 @@ export function SankeyDiagram({
             nodes.find((n) => n.id === id)?.label ?? id.replace("bucket:", "");
           const val = nodes.find((n) => n.id === id)?.valueCents ?? 0;
           const pct = income ? (val / income) * 100 : 0;
+          const nodeWidth = (node.x1 ?? 0) - (node.x0 ?? 0);
+          const nodeHeight = (node.y1 ?? 0) - (node.y0 ?? 0);
+          const maxX0 = Math.max(...layout.nodes.map((n) => n.x0 ?? 0));
+          const isRightColumn = (node.x0 ?? 0) >= maxX0 - 1;
           return (
             <g
               key={id}
@@ -87,17 +98,24 @@ export function SankeyDiagram({
                 {label}: {formatUsd(val)} ({pct.toFixed(1)}% of income)
               </title>
               <rect
-                width={(node.x1 ?? 0) - (node.x0 ?? 0)}
-                height={(node.y1 ?? 0) - (node.y0 ?? 0)}
+                width={nodeWidth}
+                height={nodeHeight}
                 fill={id === "income" ? "#1b7f5a" : id === "surplus" ? "#3b82f6" : "#64748b"}
                 rx={2}
                 opacity={activeId && activeId !== id ? 0.45 : 0.9}
               />
               <text
-                x={4}
-                y={-4}
+                x={isRightColumn ? -6 : nodeWidth + 6}
+                y={nodeHeight / 2}
+                textAnchor={isRightColumn ? "end" : "start"}
+                dominantBaseline="middle"
                 className="fill-ink text-[10px]"
-                style={{ fontSize: 10 }}
+                style={{
+                  fontSize: 10,
+                  paintOrder: "stroke",
+                  stroke: "#ffffff",
+                  strokeWidth: 3,
+                }}
               >
                 {label}
               </text>

@@ -16,14 +16,14 @@ export async function GET(req: Request) {
 
   if (file === "current") {
     filePath = getDbPath();
-    downloadName = `leak-check-budget-${new Date().toISOString().slice(0, 10)}.db`;
+    downloadName = `budget-${new Date().toISOString().slice(0, 10)}.db`;
   } else {
     const basename = sanitizeBackupBasename(file);
     if (!basename) {
       return NextResponse.json({ error: "Invalid backup name" }, { status: 400 });
     }
     filePath = path.join(getBackupsDirectory(), basename);
-    downloadName = basename.replace(/^budget-/, "leak-check-backup-");
+    downloadName = basename.replace(/^budget-/, "budget-backup-");
   }
 
   if (!fs.existsSync(filePath)) {

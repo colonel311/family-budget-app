@@ -55,7 +55,7 @@ export default function YtdPage() {
   return (
     <div className="space-y-8">
       <section className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-        <h2 className="text-xl font-semibold">Year-to-date big picture</h2>
+        <h2 className="text-xl font-semibold">Year-to-date cash & P&L</h2>
         <p className="mt-2 text-sm text-ink-muted">
           YTD income {formatUsd(snap.incomeCents)} · Operating surplus{" "}
           {formatUsd(snap.operatingSurplusCents)} (accrual lane, excl. transfers & card payoffs)

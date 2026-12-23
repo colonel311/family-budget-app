@@ -48,7 +48,7 @@ export default function HomePage() {
             <p className="text-sm text-ink-muted">
               {snap.year} · Month {snap.month} · as of {snap.asOf}
             </p>
-            <h2 className="mt-1 text-xl font-semibold">Month-to-date leak check</h2>
+            <h2 className="mt-1 text-xl font-semibold">Month-to-date actuals</h2>
           </div>
           <HealthBadge
             health={snap.overallHealth}
