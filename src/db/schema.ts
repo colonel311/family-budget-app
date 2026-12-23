@@ -26,6 +26,9 @@ export const masterTransactions = sqliteTable(
   ]
 );
 
+export const SPEND_CLASSES = ["fixed", "variable"] as const;
+export type SpendClass = (typeof SPEND_CLASSES)[number];
+
 export const transactionOverrides = sqliteTable(
   "transaction_overrides",
   {
@@ -39,6 +42,7 @@ export const transactionOverrides = sqliteTable(
     }),
     merchantDisplay: text("merchant_display"),
     oneOff: integer("one_off", { mode: "boolean" }).notNull().default(false),
+    spendClass: text("spend_class", { enum: SPEND_CLASSES }),
     notes: text("notes"),
     excluded: integer("excluded", { mode: "boolean" }).notNull().default(false),
     updatedAt: text("updated_at").notNull(),
@@ -87,6 +91,9 @@ export const categoryLimits = sqliteTable("category_limits", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   bucket: text("bucket").notNull().unique(),
   monthlyLimitCents: integer("monthly_limit_cents").notNull(),
+  spendClass: text("spend_class", { enum: SPEND_CLASSES })
+    .notNull()
+    .default("variable"),
 });
 
 export const recurringBills = sqliteTable("recurring_bills", {

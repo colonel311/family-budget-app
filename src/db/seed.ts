@@ -164,16 +164,20 @@ function main() {
     .run(50000);
 
   const limits = [
-    ["Groceries", 90000],
-    ["Gas", 35000],
-    ["Household", 45000],
-    ["Dining Out", 35000],
-  ];
+    ["Groceries", 90000, "variable"],
+    ["Gas", 35000, "variable"],
+    ["Household", 45000, "variable"],
+    ["Dining Out", 35000, "variable"],
+    ["Internet", 8999, "fixed"],
+    ["Utilities", 15000, "fixed"],
+    ["Auto Insurance", 14200, "fixed"],
+    ["Auto Loan", 38666, "fixed"],
+  ] as const;
   const insertLimit = sqlite.prepare(
-    `INSERT INTO category_limits (bucket, monthly_limit_cents) VALUES (?, ?)`
+    `INSERT INTO category_limits (bucket, monthly_limit_cents, spend_class) VALUES (?, ?, ?)`
   );
-  for (const [bucket, cents] of limits) {
-    insertLimit.run(bucket, cents);
+  for (const [bucket, cents, spendClass] of limits) {
+    insertLimit.run(bucket, cents, spendClass);
   }
 
   const bills = [

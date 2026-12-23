@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
+import { ensureSchemaUpgrades } from "./schema-upgrades";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS transaction_overrides (
   kind TEXT,
   merchant_display TEXT,
   one_off INTEGER NOT NULL DEFAULT 0,
+  spend_class TEXT,
   notes TEXT,
   excluded INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
@@ -64,7 +66,8 @@ CREATE TABLE IF NOT EXISTS budget_settings (
 CREATE TABLE IF NOT EXISTS category_limits (
   id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
   bucket TEXT NOT NULL UNIQUE,
-  monthly_limit_cents INTEGER NOT NULL
+  monthly_limit_cents INTEGER NOT NULL,
+  spend_class TEXT NOT NULL DEFAULT 'variable'
 );
 CREATE TABLE IF NOT EXISTS recurring_bills (
   id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -106,6 +109,7 @@ export function getSqlite(): Database.Database {
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("foreign_keys = ON");
     sqlite.exec(MIGRATION_SQL);
+    ensureSchemaUpgrades(sqlite);
   }
   return sqlite;
 }

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getSqlite, getDbPath } from "./client";
+import { ensureSchemaUpgrades } from "./schema-upgrades";
 
 const migrationSql = `
 CREATE TABLE IF NOT EXISTS master_transactions (
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS transaction_overrides (
   kind TEXT,
   merchant_display TEXT,
   one_off INTEGER NOT NULL DEFAULT 0,
+  spend_class TEXT,
   notes TEXT,
   excluded INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
@@ -58,7 +60,8 @@ CREATE TABLE IF NOT EXISTS budget_settings (
 CREATE TABLE IF NOT EXISTS category_limits (
   id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
   bucket TEXT NOT NULL UNIQUE,
-  monthly_limit_cents INTEGER NOT NULL
+  monthly_limit_cents INTEGER NOT NULL,
+  spend_class TEXT NOT NULL DEFAULT 'variable'
 );
 
 CREATE TABLE IF NOT EXISTS recurring_bills (
@@ -100,6 +103,7 @@ function main() {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const sqlite = getSqlite();
   sqlite.exec(migrationSql);
+  ensureSchemaUpgrades(sqlite);
   console.log(`Migrated database at ${dbPath}`);
 }
 

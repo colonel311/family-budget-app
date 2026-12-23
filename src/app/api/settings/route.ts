@@ -60,12 +60,22 @@ export async function PUT(req: Request) {
     for (const row of body.categoryLimits as {
       bucket: string;
       monthlyLimitCents: number;
+      spendClass?: "fixed" | "variable";
     }[]) {
       db.insert(categoryLimits)
-        .values(row)
+        .values({
+          bucket: row.bucket,
+          monthlyLimitCents: row.monthlyLimitCents,
+          spendClass: row.spendClass ?? "variable",
+        })
         .onConflictDoUpdate({
           target: categoryLimits.bucket,
-          set: { monthlyLimitCents: row.monthlyLimitCents },
+          set: {
+            monthlyLimitCents: row.monthlyLimitCents,
+            ...(row.spendClass !== undefined
+              ? { spendClass: row.spendClass }
+              : {}),
+          },
         })
         .run();
     }

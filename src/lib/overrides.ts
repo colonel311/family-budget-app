@@ -6,6 +6,7 @@ import {
   transactionSplits,
   categorizationRules,
   type TransactionKind,
+  type SpendClass,
 } from "@/db/schema";
 
 export function getMasterById(id: string) {
@@ -22,6 +23,7 @@ export function upsertOverride(input: {
   kind?: TransactionKind | null;
   merchantDisplay?: string | null;
   oneOff?: boolean;
+  spendClass?: SpendClass | null;
   notes?: string | null;
   excluded?: boolean;
 }) {
@@ -47,6 +49,10 @@ export function upsertOverride(input: {
             : existing.merchantDisplay,
         oneOff:
           input.oneOff !== undefined ? input.oneOff : existing.oneOff,
+        spendClass:
+          input.spendClass !== undefined
+            ? input.spendClass
+            : existing.spendClass,
         notes:
           input.notes !== undefined ? input.notes : existing.notes,
         excluded:
@@ -65,6 +71,7 @@ export function upsertOverride(input: {
         kind: input.kind ?? null,
         merchantDisplay: input.merchantDisplay ?? null,
         oneOff: input.oneOff ?? false,
+        spendClass: input.spendClass ?? null,
         notes: input.notes ?? null,
         excluded: input.excluded ?? false,
         updatedAt: now,
