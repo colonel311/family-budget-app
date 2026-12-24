@@ -37,14 +37,44 @@ function leafIds(orderedNodes: SankeyOrderNode[]): string[] {
 }
 
 describe("orderSankeyGraph", () => {
-  it("orders top-level targets surplus, discretionary, committed, then one-offs", () => {
+  it("orders top-level targets discretionary, committed, one-offs, then surplus", () => {
     const ordered = orderSankeyGraph(nodes, links);
-    expect(ordered.nodes.map((node) => node.id).slice(0, 5)).toEqual([
+    expect(ordered.nodes.map((node) => node.id).slice(0, 4)).toEqual([
       "income",
-      "surplus",
       "variable",
       "fixed",
       "one_off",
+    ]);
+    expect(ordered.nodes.at(-1)?.id).toBe("surplus");
+  });
+
+  it("places a deficit node at the bottom", () => {
+    const deficitNodes: SankeyOrderNode[] = nodes.map((node) =>
+      node.id === "surplus"
+        ? { id: "deficit", label: "Operating deficit", valueCents: 12_000 }
+        : node
+    );
+    const deficitLinks: SankeyOrderLink[] = links.map((link) =>
+      link.target === "surplus"
+        ? { source: "income", target: "deficit", valueCents: 12_000 }
+        : link
+    );
+    const ordered = orderSankeyGraph(deficitNodes, deficitLinks);
+    expect(ordered.nodes.map((node) => node.id).slice(0, 4)).toEqual([
+      "income",
+      "variable",
+      "fixed",
+      "one_off",
+    ]);
+    expect(ordered.nodes.at(-1)?.id).toBe("deficit");
+    expect(leafIds(ordered.nodes)).toEqual([
+      "bucket:Groceries",
+      "bucket:Dining Out",
+      "bucket:Gas",
+      "bucket:Mortgage",
+      "bucket:Utilities",
+      "bucket:Auto Insurance",
+      "bucket:Medical",
     ]);
   });
 

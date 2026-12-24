@@ -11,16 +11,33 @@ export type SankeyOrderLink = {
 };
 
 const PARENT_RANK: Record<string, number> = {
-  surplus: 0,
-  discretionary: 1,
-  committed: 2,
-  one_off: 3,
+  discretionary: 0,
+  committed: 1,
+  one_off: 2,
+  surplus: 100,
+  deficit: 100,
 };
 
 function canonicalParentKey(id: string, label = ""): string {
   const key = id.trim().toLowerCase();
   const name = label.trim().toLowerCase();
-  if (key === "surplus" || name === "operating surplus") return "surplus";
+  if (
+    key === "surplus" ||
+    key === "operating_surplus" ||
+    name === "operating surplus" ||
+    name === "surplus"
+  ) {
+    return "surplus";
+  }
+  if (
+    key === "deficit" ||
+    key === "operating_deficit" ||
+    key === "operating-deficit" ||
+    name === "operating deficit" ||
+    name === "deficit"
+  ) {
+    return "deficit";
+  }
   if (
     key === "discretionary" ||
     key === "variable" ||
@@ -45,7 +62,12 @@ function canonicalParentKey(id: string, label = ""): string {
 
 function parentRank(id: string, label = ""): number {
   const key = canonicalParentKey(id, label);
-  return PARENT_RANK[key] ?? 100;
+  return PARENT_RANK[key] ?? 50;
+}
+
+function isBalanceNode(node: SankeyOrderNode): boolean {
+  const key = canonicalParentKey(node.id, node.label);
+  return key === "surplus" || key === "deficit";
 }
 
 function compareParents(
@@ -56,7 +78,7 @@ function compareParents(
   const rankA = parentRank(a.id, a.label);
   const rankB = parentRank(b.id, b.label);
   if (rankA !== rankB) return rankA - rankB;
-  if (rankA >= 100) {
+  if (rankA === 50) {
     const unknownA = unknownOrder.get(canonicalParentKey(a.id, a.label)) ?? 0;
     const unknownB = unknownOrder.get(canonicalParentKey(b.id, b.label)) ?? 0;
     if (unknownA !== unknownB) return unknownA - unknownB;
@@ -90,8 +112,9 @@ function primaryParentId(
 
 /**
  * Produce a zero-crossing Sankey node/link order:
- * income, then top-level targets (surplus, discretionary, committed, one_off),
- * then leaves grouped by primary parent and sorted largest-to-smallest.
+ * income, then top-level targets (discretionary, committed, one_off),
+ * then leaves grouped by primary parent and sorted largest-to-smallest,
+ * then surplus/deficit at the bottom.
  */
 export function orderSankeyGraph(
   nodes: SankeyOrderNode[],
@@ -113,8 +136,10 @@ export function orderSankeyGraph(
 
   const income = nodes.filter((node) => node.id === "income");
   const parents = nodes
-    .filter((node) => incomeTargets.has(node.id))
+    .filter((node) => incomeTargets.has(node.id) || isBalanceNode(node))
     .sort((a, b) => compareParents(a, b, unknownOrder));
+  const flowParents = parents.filter((node) => !isBalanceNode(node));
+  const balanceNodes = parents.filter((node) => isBalanceNode(node));
 
   const parentIds = new Set(parents.map((node) => node.id));
   const leaves = nodes.filter(
@@ -135,7 +160,7 @@ export function orderSankeyGraph(
   }
 
   const orderedLeaves: SankeyOrderNode[] = [];
-  for (const parent of parents) {
+  for (const parent of [...flowParents, ...balanceNodes]) {
     const group = leavesByParent.get(parent.id) ?? [];
     group.sort((a, b) => {
       if (b.valueCents !== a.valueCents) return b.valueCents - a.valueCents;
@@ -149,7 +174,14 @@ export function orderSankeyGraph(
   });
   orderedLeaves.push(...orphanLeaves);
 
-  const orderedNodes = [...income, ...parents, ...orderedLeaves];
+  // Surplus/deficit are sinks, so they share the right-hand column with leaves.
+  // Keep them last in the node list so d3-sankey draws them at the bottom.
+  const orderedNodes = [
+    ...income,
+    ...flowParents,
+    ...orderedLeaves,
+    ...balanceNodes,
+  ];
   const seen = new Set(orderedNodes.map((node) => node.id));
   for (const node of nodes) {
     if (!seen.has(node.id)) orderedNodes.push(node);
