@@ -387,20 +387,19 @@ export function recurringBillPaidCents(
   const lo = Math.round(expectedAmountCents * BILL_PAYMENT_AMOUNT_LOW);
   const hi = Math.round(expectedAmountCents * BILL_PAYMENT_AMOUNT_HIGH);
   return Math.abs(
-    sumCents(
-      lines.filter(
-        (l) =>
-          l.bucket === bucket &&
-          l.kind === "expense" &&
-          l.amountUsdCents < 0 &&
-          l.spendClass === "fixed" &&
-          !l.oneOff
-      ),
-      (l) => {
-        const abs = Math.abs(l.amountUsdCents);
-        return abs >= lo && abs <= hi ? l.amountUsdCents : 0;
+    sumCents(lines, (l) => {
+      if (
+        l.bucket !== bucket ||
+        l.kind !== "expense" ||
+        l.amountUsdCents >= 0 ||
+        l.spendClass !== "fixed" ||
+        l.oneOff
+      ) {
+        return false;
       }
-    )
+      const abs = Math.abs(l.amountUsdCents);
+      return abs >= lo && abs <= hi;
+    })
   );
 }
 
