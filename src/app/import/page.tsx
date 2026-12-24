@@ -6,12 +6,18 @@ import { IntakeTabs, type IntakeTab } from "@/components/import/IntakeTabs";
 import { BulkTransactionsPanel } from "@/components/import/BulkTransactionsPanel";
 import { SingleTransactionPanel } from "@/components/import/SingleTransactionPanel";
 import { LoanIntakePanel } from "@/components/import/LoanIntakePanel";
+import { Card, LoadingState, PageHeader } from "@/components/ui";
+
+const INTAKE_TABS: IntakeTab[] = ["bulk", "single", "loans"];
 
 function ImportPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const tab = (searchParams.get("tab") as IntakeTab) || "bulk";
+  const requestedTab = searchParams.get("tab");
+  const tab: IntakeTab = INTAKE_TABS.includes(requestedTab as IntakeTab)
+    ? (requestedTab as IntakeTab)
+    : "bulk";
   const editParam = searchParams.get("edit");
   const editingId = editParam ? Number(editParam) : null;
 
@@ -32,33 +38,44 @@ function ImportPageInner() {
   }, [tab, editingId]);
 
   return (
-    <div className="max-w-4xl space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold">Import &amp; intake</h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Choose how you want to add data — bank CSV, one-off row, or loan setup.
-          Imports append to your local <code className="text-xs">data/budget.db</code>{" "}
-          (back up from Settings).
-        </p>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        title="Import & intake"
+        subtitle="Choose how you want to add data — bank CSV, one-off row, or loan setup. Imports append to your local data/budget.db (back up from Settings)."
+      />
 
       <IntakeTabs active={tab} onChange={setTab} />
 
-      <section className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-        <h3 className="mb-4 font-medium text-ink">{title}</h3>
+      <Card
+        as="section"
+        variant="page"
+        role="tabpanel"
+        id={`panel-${tab}`}
+        aria-labelledby={`tab-${tab}`}
+      >
+        <h2 className="mb-4 text-lg font-semibold text-ink">{title}</h2>
         {tab === "bulk" && <BulkTransactionsPanel />}
         {tab === "single" && <SingleTransactionPanel />}
         {tab === "loans" && (
-          <LoanIntakePanel editingId={Number.isFinite(editingId) ? editingId : null} />
+          <LoanIntakePanel
+            editingId={Number.isFinite(editingId) ? editingId : null}
+          />
         )}
-      </section>
+      </Card>
     </div>
   );
 }
 
 export default function ImportPage() {
   return (
-    <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
+    <Suspense
+      fallback={
+        <div className="space-y-8">
+          <PageHeader title="Import & intake" />
+          <LoadingState label="Loading import…" />
+        </div>
+      }
+    >
       <ImportPageInner />
     </Suspense>
   );

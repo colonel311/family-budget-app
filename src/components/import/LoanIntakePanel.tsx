@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormField, inputClassName } from "@/components/import/FormField";
+import {
+  Button,
+  Field,
+  SelectInput,
+  StatusBanner,
+  TextInput,
+} from "@/components/ui";
 import { parseUsdToCents } from "@/lib/money";
 import type { LoanSnapshot } from "@/lib/loans";
 
@@ -29,6 +35,9 @@ const EMPTY_FORM = {
   recurringBillId: "",
   notes: "",
 };
+
+const textareaClassName =
+  "w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-ink min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function bpsFromPercent(p: string): number {
   return Math.round(Number(p) * 100);
@@ -127,7 +136,7 @@ export function LoanIntakePanel({ editingId }: { editingId?: number | null }) {
   };
 
   return (
-    <form onSubmit={submit} className="max-w-3xl space-y-4">
+    <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-ink-muted">
         Set up a loan once; track balances and interest on the{" "}
         <Link href="/loans" className="font-medium text-ink underline">
@@ -135,118 +144,100 @@ export function LoanIntakePanel({ editingId }: { editingId?: number | null }) {
         </Link>{" "}
         page.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField label="Loan name" hint="e.g. Family SUV">
-          <input
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Loan name" helper="e.g. Family SUV">
+          <TextInput
             required
-            className={inputClassName}
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
-        </FormField>
-        <FormField label="Lender" hint="Bank or servicer">
-          <input
-            className={inputClassName}
+        </Field>
+        <Field label="Lender" helper="Bank or servicer">
+          <TextInput
             value={form.lender}
             onChange={(e) => setForm({ ...form, lender: e.target.value })}
           />
-        </FormField>
-        <FormField
+        </Field>
+        <Field
           label="Original principal"
-          hint="Starting balance when the loan began"
+          helper="Starting balance when the loan began"
         >
-          <input
+          <TextInput
             required
-            className={inputClassName}
             value={form.originalPrincipal}
             onChange={(e) =>
               setForm({ ...form, originalPrincipal: e.target.value })
             }
           />
-        </FormField>
-        <FormField
-          label="Current balance"
-          hint="What you still owe today"
-        >
-          <input
+        </Field>
+        <Field label="Current balance" helper="What you still owe today">
+          <TextInput
             required
-            className={inputClassName}
             value={form.currentBalance}
             onChange={(e) =>
               setForm({ ...form, currentBalance: e.target.value })
             }
           />
-        </FormField>
-        <FormField label="APR %" hint="6.5 means 6.5%">
-          <input
+        </Field>
+        <Field label="APR %" helper="6.5 means 6.5%">
+          <TextInput
             required
-            className={inputClassName}
             value={form.aprPercent}
-            onChange={(e) =>
-              setForm({ ...form, aprPercent: e.target.value })
-            }
+            onChange={(e) => setForm({ ...form, aprPercent: e.target.value })}
           />
-        </FormField>
-        <FormField label="Monthly payment" hint="P&amp;I payment">
-          <input
+        </Field>
+        <Field label="Monthly payment" helper="P&I payment">
+          <TextInput
             required
-            className={inputClassName}
             value={form.monthlyPayment}
             onChange={(e) =>
               setForm({ ...form, monthlyPayment: e.target.value })
             }
           />
-        </FormField>
-        <FormField label="Term (months)">
-          <input
+        </Field>
+        <Field label="Term (months)">
+          <TextInput
             required
             type="number"
-            className={inputClassName}
             value={form.termMonths}
-            onChange={(e) =>
-              setForm({ ...form, termMonths: e.target.value })
-            }
+            onChange={(e) => setForm({ ...form, termMonths: e.target.value })}
           />
-        </FormField>
-        <FormField label="Origination date">
-          <input
+        </Field>
+        <Field label="Origination date">
+          <TextInput
             required
             type="date"
-            className={inputClassName}
             value={form.originationDate}
             onChange={(e) =>
               setForm({ ...form, originationDate: e.target.value })
             }
           />
-        </FormField>
-        <FormField
+        </Field>
+        <Field
           label="Interest paid before tracking"
-          hint="Historical interest not in your CSV"
+          helper="Historical interest not in your CSV"
         >
-          <input
-            className={inputClassName}
+          <TextInput
             value={form.interestPaidPrior}
             onChange={(e) =>
               setForm({ ...form, interestPaidPrior: e.target.value })
             }
           />
-        </FormField>
-        <FormField
+        </Field>
+        <Field
           label="Payment bucket"
-          hint="Transaction category for payments"
+          helper="Transaction category for payments"
         >
-          <input
+          <TextInput
             required
-            className={inputClassName}
             value={form.paymentBucket}
             onChange={(e) =>
               setForm({ ...form, paymentBucket: e.target.value })
             }
           />
-        </FormField>
-        <FormField label="Link recurring bill" hint="Optional">
-          <select
-            className={inputClassName}
+        </Field>
+        <Field label="Link recurring bill" helper="Optional">
+          <SelectInput
             value={form.recurringBillId}
             onChange={(e) => onBillLink(e.target.value)}
           >
@@ -256,27 +247,26 @@ export function LoanIntakePanel({ editingId }: { editingId?: number | null }) {
                 {b.name} ({b.bucket})
               </option>
             ))}
-          </select>
-        </FormField>
+          </SelectInput>
+        </Field>
       </div>
-      <FormField label="Notes">
+      <Field label="Notes">
         <textarea
-          className={`${inputClassName} min-h-[64px]`}
+          className={`${textareaClassName} min-h-[64px]`}
           value={form.notes}
           onChange={(e) => setForm({ ...form, notes: e.target.value })}
         />
-      </FormField>
-      {error && <p className="text-sm text-health-red">{error}</p>}
+      </Field>
+      {error ? (
+        <StatusBanner variant="destructive" title="Could not save loan">
+          {error}
+        </StatusBanner>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          className="rounded-lg bg-ink px-4 py-2 text-sm text-white"
-        >
-          {editingId ? "Save loan" : "Add loan"}
-        </button>
+        <Button type="submit">{editingId ? "Save loan" : "Add loan"}</Button>
         <Link
           href="/loans"
-          className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-[36px]"
         >
           Cancel
         </Link>

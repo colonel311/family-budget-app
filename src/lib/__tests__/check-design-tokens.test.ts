@@ -11,7 +11,7 @@ function classNames(source: string) {
 }
 
 describe("check-design-tokens", () => {
-  it("defaults to scanning shared UI primitives and PR 2 migrated files", () => {
+  it("defaults to scanning shared UI primitives and PR 2–3 migrated files", () => {
     expect(DEFAULT_SCAN_PATHS).toEqual([
       "src/components/ui",
       "src/app/layout.tsx",
@@ -23,6 +23,11 @@ describe("check-design-tokens", () => {
       "src/components/ProgressRow.tsx",
       "src/components/SankeyDiagram.tsx",
       "src/components/SuggestedFixedExpensesPanel.tsx",
+      "src/app/transactions/page.tsx",
+      "src/app/import/page.tsx",
+      "src/app/loans/page.tsx",
+      "src/components/import",
+      "src/components/loans",
     ]);
   });
 

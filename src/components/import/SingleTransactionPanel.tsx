@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { FormField, inputClassName } from "@/components/import/FormField";
+import {
+  Button,
+  Field,
+  SelectInput,
+  StatusBanner,
+  TextInput,
+} from "@/components/ui";
 import type { TransactionKind } from "@/db/schema";
 
 const KINDS: TransactionKind[] = [
@@ -13,6 +19,9 @@ const KINDS: TransactionKind[] = [
 ];
 
 const ACCOUNTS = ["Chase Checking", "Chase Sapphire", "Ally Savings"];
+
+const textareaClassName =
+  "w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-ink min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function SingleTransactionPanel() {
   const [form, setForm] = useState({
@@ -60,25 +69,23 @@ export function SingleTransactionPanel() {
   };
 
   return (
-    <form onSubmit={submit} className="max-w-xl space-y-4">
+    <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-ink-muted">
         Accounting-style amounts:{" "}
         <strong>expenses positive</strong> (debit),{" "}
         <strong>income negative</strong> (credit). We flip to ledger storage
         automatically.
       </p>
-      <FormField label="Date" hint="YYYY-MM-DD">
-        <input
+      <Field label="Date" helper="YYYY-MM-DD">
+        <TextInput
           required
           type="date"
-          className={inputClassName}
           value={form.date}
           onChange={(e) => setForm({ ...form, date: e.target.value })}
         />
-      </FormField>
-      <FormField label="Account">
-        <select
-          className={inputClassName}
+      </Field>
+      <Field label="Account">
+        <SelectInput
           value={form.account}
           onChange={(e) => setForm({ ...form, account: e.target.value })}
         >
@@ -87,44 +94,39 @@ export function SingleTransactionPanel() {
               {a}
             </option>
           ))}
-        </select>
-      </FormField>
-      <FormField label="Merchant" hint="Payee name">
-        <input
+        </SelectInput>
+      </Field>
+      <Field label="Merchant" helper="Payee name">
+        <TextInput
           required
-          className={inputClassName}
           value={form.merchantRaw}
           onChange={(e) => setForm({ ...form, merchantRaw: e.target.value })}
         />
-      </FormField>
-      <FormField label="Description" hint="Optional memo">
-        <input
-          className={inputClassName}
+      </Field>
+      <Field label="Description" helper="Optional memo">
+        <TextInput
           value={form.descriptionRaw}
           onChange={(e) =>
             setForm({ ...form, descriptionRaw: e.target.value })
           }
         />
-      </FormField>
-      <FormField label="Amount" hint="Expense: 42.50 · Paycheck: -4850.00">
-        <input
+      </Field>
+      <Field label="Amount" helper="Expense: 42.50 · Paycheck: -4850.00">
+        <TextInput
           required
-          className={inputClassName}
           value={form.amount}
           onChange={(e) => setForm({ ...form, amount: e.target.value })}
         />
-      </FormField>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField label="Bucket" hint="Optional category override">
-          <input
-            className={inputClassName}
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Bucket" helper="Optional category override">
+          <TextInput
             value={form.bucket}
             onChange={(e) => setForm({ ...form, bucket: e.target.value })}
           />
-        </FormField>
-        <FormField label="Kind">
-          <select
-            className={inputClassName}
+        </Field>
+        <Field label="Kind">
+          <SelectInput
             value={form.kind}
             onChange={(e) =>
               setForm({ ...form, kind: e.target.value as TransactionKind })
@@ -135,31 +137,32 @@ export function SingleTransactionPanel() {
                 {k}
               </option>
             ))}
-          </select>
-        </FormField>
+          </SelectInput>
+        </Field>
       </div>
-      <FormField label="Notes" hint="Stored on override layer">
+      <Field label="Notes" helper="Stored on override layer">
         <textarea
-          className={`${inputClassName} min-h-[72px]`}
+          className={`${textareaClassName} min-h-[72px]`}
           value={form.notes}
           onChange={(e) => setForm({ ...form, notes: e.target.value })}
         />
-      </FormField>
-      {error && <p className="text-sm text-health-red">{error}</p>}
-      {savedId && (
-        <p className="text-sm text-health-green">
-          Saved to master ledger.{" "}
-          <a href="/transactions" className="underline">
+      </Field>
+      {error ? (
+        <StatusBanner variant="destructive" title="Could not save">
+          {error}
+        </StatusBanner>
+      ) : null}
+      {savedId ? (
+        <StatusBanner variant="positive" title="Saved to master ledger">
+          <a
+            href="/transactions"
+            className="font-medium text-ink underline"
+          >
             Open workbench
           </a>
-        </p>
-      )}
-      <button
-        type="submit"
-        className="rounded-lg bg-ink px-4 py-2 text-sm text-white"
-      >
-        Add transaction
-      </button>
+        </StatusBanner>
+      ) : null}
+      <Button type="submit">Add transaction</Button>
     </form>
   );
 }

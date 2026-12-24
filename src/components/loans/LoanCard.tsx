@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { formatUsd } from "@/lib/money";
 import { HealthBadge } from "@/components/HealthBadge";
+import { Button, Card } from "@/components/ui";
 import type { LoanSnapshot } from "@/lib/loans";
 
 function formatApr(bps: number): string {
   return (bps / 100).toFixed(2);
 }
+
+const secondaryLinkClassName =
+  "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-ink hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-[36px]";
 
 export function LoanCard({
   loan,
@@ -20,10 +24,10 @@ export function LoanCard({
   const driftRed = drift > 5000;
 
   return (
-    <article className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
+    <Card as="section" variant="page">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-lg font-semibold">{loan.name}</h3>
+          <h2 className="text-base font-semibold text-ink">{loan.name}</h2>
           {loan.lender && (
             <p className="text-sm text-ink-muted">{loan.lender}</p>
           )}
@@ -34,18 +38,18 @@ export function LoanCard({
         />
       </div>
 
-      <p className="mt-3 text-2xl font-semibold">
+      <p className="mt-3 text-[28px] font-semibold leading-9 tabular-nums text-ink">
         {formatUsd(loan.currentBalanceCents)}{" "}
         <span className="text-sm font-normal text-ink-muted">balance</span>
       </p>
-      <p className="mt-1 text-sm text-ink-muted">
+      <p className="mt-1 text-sm tabular-nums text-ink-muted">
         {formatApr(loan.annualRateBps)}% APR ·{" "}
         {formatUsd(loan.monthlyPaymentCents)}/mo · bucket{" "}
         <span className="font-medium text-ink">{loan.paymentBucket}</span>
         {loan.recurringBillName && <> · bill: {loan.recurringBillName}</>}
       </p>
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <Stat
           label="Interest paid (to date)"
           value={formatUsd(loan.interestPaidToDateCents)}
@@ -72,7 +76,7 @@ export function LoanCard({
         />
       </dl>
 
-      <p className="mt-3 text-xs text-ink-muted">
+      <p className="mt-3 text-xs tabular-nums text-ink-muted">
         {loan.paymentsMatched} payment(s) matched in ledger.
         {driftRed && (
           <>
@@ -86,21 +90,17 @@ export function LoanCard({
       <div className="mt-4 flex flex-wrap gap-2">
         <Link
           href={`/import?tab=loans&edit=${loan.id}`}
-          className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm"
+          className={secondaryLinkClassName}
         >
           Edit setup
         </Link>
         {driftRed && (
-          <button
-            type="button"
-            onClick={onRefreshBalance}
-            className="rounded-lg bg-surface px-3 py-1.5 text-sm"
-          >
+          <Button type="button" variant="secondary" size="sm" onClick={onRefreshBalance}>
             Use modeled balance
-          </button>
+          </Button>
         )}
       </div>
-    </article>
+    </Card>
   );
 }
 
@@ -108,7 +108,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-ink-muted">{label}</dt>
-      <dd className="font-medium text-ink">{value}</dd>
+      <dd className="font-medium tabular-nums text-ink">{value}</dd>
     </div>
   );
 }
