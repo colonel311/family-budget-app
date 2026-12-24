@@ -82,6 +82,9 @@ export function SankeyDiagram({
 
   return (
     <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white p-4">
+      <p className="mb-3 text-xs text-ink-muted sm:hidden">
+        Swipe sideways to see every category.
+      </p>
       <svg
         role="img"
         aria-label="Year-to-date income flow from income to spending categories and operating surplus"
@@ -136,7 +139,7 @@ export function SankeyDiagram({
                   onNodeClick?.(id, label);
                 }
               }}
-              className="cursor-pointer outline-none"
+              className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               <title>
                 {label}: {formatUsd(val)} ({pct.toFixed(1)}% of income)

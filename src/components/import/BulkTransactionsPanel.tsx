@@ -209,6 +209,7 @@ export function BulkTransactionsPanel() {
       <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-[36px]">
         <input
           type="checkbox"
+          className="h-5 w-5 shrink-0"
           checked={accountingSigns}
           onChange={(e) => setAccountingSigns(e.target.checked)}
         />

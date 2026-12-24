@@ -12,7 +12,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center">
       <p className="text-base font-semibold text-ink">{title}</p>
       {description ? (
         <p className="mt-2 text-sm text-ink-muted">{description}</p>
@@ -46,7 +46,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="rounded-xl border border-slate-200 bg-white p-6"
+      className="rounded-2xl border border-slate-200 bg-white p-6"
     >
       <p className="text-base font-semibold text-ink">{title}</p>
       {message ? (

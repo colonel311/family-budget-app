@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  LoadingState,
+  StatusBanner,
+} from "@/components/ui";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -18,6 +27,9 @@ function formatWhen(iso: string): string {
     return iso;
   }
 }
+
+const fileInputClassName =
+  "block w-full cursor-pointer rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-ink min-h-[44px] file:mr-3 file:rounded-lg file:border-0 file:bg-ink file:px-3 file:py-2 file:text-sm file:font-medium file:text-white sm:min-h-[36px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export type BackupRow = {
   filename: string;
@@ -42,12 +54,15 @@ export function DataPersistencePanel({
   onRefresh: () => Promise<void>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const detailsPanelId = useId();
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(
-    null
-  );
+  const [message, setMessage] = useState<{
+    tone: "ok" | "err";
+    text: string;
+  } | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const flash = (tone: "ok" | "err", text: string) => {
     setMessage({ tone, text });
@@ -123,164 +138,201 @@ export function DataPersistencePanel({
     }
   };
 
-  if (!dataInfo) return null;
-
-  const primaryBtn =
-    "rounded-lg bg-ink px-4 py-2 text-sm text-white disabled:opacity-50";
-  const secondaryBtn =
-    "rounded-lg bg-surface px-4 py-2 text-sm ring-1 ring-slate-200 disabled:opacity-50";
-  const linkBtn =
-    "text-sm font-medium text-ink underline decoration-slate-300 underline-offset-2 hover:decoration-ink disabled:opacity-50";
+  if (!dataInfo) {
+    return (
+      <Card as="section" variant="page">
+        <h2 className="text-lg font-semibold text-ink">Your data &amp; backups</h2>
+        <div className="mt-4">
+          <LoadingState label="Loading backup details…" />
+        </div>
+      </Card>
+    );
+  }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-surface p-5">
-      <h3 className="font-medium text-ink">Your data &amp; backups</h3>
+    <Card as="section" variant="page">
+      <h2 className="text-lg font-semibold text-ink">Your data &amp; backups</h2>
       <p className="mt-2 text-sm text-ink-muted">
-        Everything you import lives in one SQLite file on <strong>this computer</strong>{" "}
-        (local-first — no cloud account). Use the buttons below to save copies; you can
-        also copy the file path for Time Machine or a cloud folder.
+        Everything you import lives in one file on{" "}
+        <strong className="font-medium text-ink">this computer</strong>. Save a
+        copy before big changes, or download the file to keep it somewhere safe.
       </p>
 
-      {message && (
-        <p
-          className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-            message.tone === "ok"
-              ? "bg-health-green/10 text-health-green"
-              : "bg-red-50 text-red-800"
-          }`}
-          role="status"
-        >
-          {message.text}
-        </p>
-      )}
+      {message ? (
+        <div className="mt-4">
+          <StatusBanner
+            variant={message.tone === "ok" ? "positive" : "destructive"}
+            title={message.tone === "ok" ? "Done" : "Something went wrong"}
+          >
+            {message.text}
+          </StatusBanner>
+        </div>
+      ) : null}
 
-      <dl className="mt-4 space-y-2 text-sm">
-        <div>
-          <dt className="text-ink-muted">Database path</dt>
-          <dd className="mt-0.5 break-all font-mono text-xs text-ink">
-            {dataInfo.databasePath}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-ink-muted">Status</dt>
-          <dd className="font-medium">
-            {dataInfo.databaseExists
-              ? `Found · ${formatBytes(dataInfo.databaseSizeBytes)}`
-              : "Not created yet — import data or run npm run db:migrate"}
-          </dd>
-        </div>
-      </dl>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Badge variant={dataInfo.databaseExists ? "positive" : "warning"}>
+          {dataInfo.databaseExists
+            ? `Data file found · ${formatBytes(dataInfo.databaseSizeBytes)}`
+            : "Data file not created yet"}
+        </Badge>
+        {!dataInfo.databaseExists ? (
+          <p className="text-sm text-ink-muted">
+            Import transactions or open the app after setup to create it.
+          </p>
+        ) : null}
+      </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button
+        <Button
           type="button"
-          className={primaryBtn}
           disabled={!!busy || !dataInfo.databaseExists}
-          onClick={runBackup}
+          onClick={() => void runBackup()}
         >
           {busy === "backup" ? "Saving…" : "Save backup now"}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className={secondaryBtn}
+          variant="secondary"
           disabled={!!busy || !dataInfo.databaseExists}
           onClick={() => download("current")}
         >
           Download my data
-        </button>
+        </Button>
       </div>
 
       <div className="mt-6">
-        <h4 className="text-sm font-medium text-ink">Recent backups</h4>
-        <p className="mt-1 text-xs text-ink-muted">
-          Stored under{" "}
-          <span className="font-mono">{dataInfo.backupsDirectory}</span>
+        <h3 className="text-base font-semibold text-ink">Recent backups</h3>
+        <p className="mt-1 text-sm text-ink-muted">
+          Earlier copies you can download if you need to go back.
         </p>
         {backups.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-muted">
-            No backups yet — click <strong>Save backup now</strong> to create one.
-          </p>
+          <div className="mt-3">
+            <EmptyState
+              title="No backups yet"
+              description="Save a backup now to create the first copy."
+            />
+          </div>
         ) : (
-          <ul className="mt-3 divide-y divide-slate-200 rounded-xl bg-white ring-1 ring-slate-200">
-            {backups.slice(0, 8).map((b) => (
+          <ul className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+            {backups.slice(0, 8).map((backup) => (
               <li
-                key={b.filename}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                key={backup.filename}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
               >
-                <div>
-                  <span className="font-mono text-xs">{b.filename}</span>
-                  <span className="ml-2 text-ink-muted">
-                    {formatBytes(b.sizeBytes)} · {formatWhen(b.createdAt)}
-                  </span>
+                <div className="min-w-0">
+                  <p className="break-all font-mono text-xs text-ink">
+                    {backup.filename}
+                  </p>
+                  <p className="mt-1 tabular-nums text-ink-muted">
+                    {formatBytes(backup.sizeBytes)} · {formatWhen(backup.createdAt)}
+                  </p>
                 </div>
-                <button
+                <Button
                   type="button"
-                  className={linkBtn}
+                  variant="ghost"
+                  size="sm"
                   disabled={!!busy}
-                  onClick={() => download(b.filename)}
+                  onClick={() => download(backup.filename)}
                 >
                   Download
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      <div className="mt-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">
-        <h4 className="text-sm font-medium text-ink">Restore from a file</h4>
+      <Card variant="compact" className="mt-6 bg-surface">
+        <h3 className="text-base font-semibold text-ink">Restore from a file</h3>
         <p className="mt-1 text-sm text-ink-muted">
-          Replace this machine&apos;s budget with a <code className="text-xs">.db</code>{" "}
-          copy you saved earlier. Your current database is backed up automatically first.
+          Replace this computer&apos;s budget with a copy you saved earlier. The
+          current file is backed up automatically first.
         </p>
 
         {!confirmRestore ? (
-          <div className="mt-3">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".db,application/octet-stream"
-              className="text-sm"
-              disabled={!!busy}
-              onChange={(e) => onFileChosen(e.target.files?.[0] ?? null)}
-            />
+          <div className="mt-4">
+            <Field
+              label="Backup file"
+              helper="Choose a .db copy from this computer."
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".db,application/octet-stream"
+                className={fileInputClassName}
+                disabled={!!busy}
+                onChange={(e) => onFileChosen(e.target.files?.[0] ?? null)}
+              />
+            </Field>
           </div>
         ) : (
-          <div className="mt-3 space-y-3">
-            <p className="text-sm text-amber-900 bg-amber-50 rounded-lg px-3 py-2">
-              Replace <strong>all</strong> local data with{" "}
-              <span className="font-mono text-xs">{pendingFile?.name}</span>? This cannot
-              be undone (except from the auto-backup of your current file).
-            </p>
+          <div className="mt-4 space-y-4">
+            <StatusBanner variant="warning" title="Replace all local data?">
+              This will replace everything on this computer with{" "}
+              <span className="font-medium">{pendingFile?.name}</span>. You can
+              undo it only from the automatic backup of the current file.
+            </StatusBanner>
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button
                 type="button"
-                className={primaryBtn}
+                variant="destructive"
                 disabled={busy === "restore"}
-                onClick={runRestore}
+                onClick={() => void runRestore()}
               >
                 {busy === "restore" ? "Restoring…" : "Yes, restore"}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={secondaryBtn}
+                variant="secondary"
                 disabled={busy === "restore"}
                 onClick={cancelRestore}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
-      <p className="mt-4 text-xs text-ink-muted">
-        Tip:{" "}
-        <code className="rounded bg-white px-1">npm run db:backup</code> does the same
-        thing as <strong>Save backup now</strong> from the terminal. Do{" "}
-        <strong>not</strong> run <code className="rounded bg-white px-1">npm run db:seed</code>{" "}
-        on data you care about — it reloads the demo and wipes your imports.
-      </p>
-    </section>
+      <div className="mt-6">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsPanelId}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          Technical details
+        </Button>
+        <div
+          id={detailsPanelId}
+          hidden={!detailsOpen}
+          className={detailsOpen ? "mt-4 space-y-3" : undefined}
+        >
+          <dl className="space-y-3 text-sm">
+            <div>
+              <dt className="text-ink-muted">Database path</dt>
+              <dd className="mt-1 break-all font-mono text-xs text-ink">
+                {dataInfo.databasePath}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted">Backups folder</dt>
+              <dd className="mt-1 break-all font-mono text-xs text-ink">
+                {dataInfo.backupsDirectory}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-xs text-ink-muted">
+            Tip:{" "}
+            <code className="rounded bg-white px-1">npm run db:backup</code> does
+            the same thing as <strong>Save backup now</strong> from the terminal.
+            Do <strong>not</strong> run{" "}
+            <code className="rounded bg-white px-1">npm run db:seed</code> on data
+            you care about — it reloads the demo and wipes your imports.
+          </p>
+        </div>
+      </div>
+    </Card>
   );
 }

@@ -140,7 +140,7 @@ export default function TransactionsPage() {
         />
       ) : (
         <>
-          <Card as="section" variant="compact">
+          <Card as="section" variant="page">
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Search merchant or notes">
                 <TextInput
@@ -161,6 +161,7 @@ export default function TransactionsPage() {
               <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-[36px]">
                 <input
                   type="checkbox"
+                  className="h-5 w-5 shrink-0"
                   checked={uncategorizedOnly}
                   onChange={(e) => setUncategorizedOnly(e.target.checked)}
                 />
@@ -169,6 +170,7 @@ export default function TransactionsPage() {
               <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-[36px]">
                 <input
                   type="checkbox"
+                  className="h-5 w-5 shrink-0"
                   checked={overriddenOnly}
                   onChange={(e) => setOverriddenOnly(e.target.checked)}
                 />
@@ -177,6 +179,7 @@ export default function TransactionsPage() {
               <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-[36px]">
                 <input
                   type="checkbox"
+                  className="h-5 w-5 shrink-0"
                   checked={oneOffOnly}
                   onChange={(e) => setOneOffOnly(e.target.checked)}
                 />
@@ -318,6 +321,7 @@ export default function TransactionsPage() {
                 <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-[36px]">
                   <input
                     type="checkbox"
+                    className="h-5 w-5 shrink-0"
                     checked={selected.oneOff}
                     onChange={(e) => {
                       setSelected({ ...selected, oneOff: e.target.checked });

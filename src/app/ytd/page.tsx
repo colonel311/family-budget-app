@@ -265,40 +265,42 @@ export default function YtdPage() {
                 description="This category has no year-to-date merchant activity."
               />
             ) : (
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b text-ink-muted">
-                    <th scope="col" className="py-2 pr-2">
-                      Merchant
-                    </th>
-                    <th scope="col" className="py-2 pr-2 text-right">
-                      #
-                    </th>
-                    <th scope="col" className="py-2 pr-2 text-right">
-                      YTD
-                    </th>
-                    <th scope="col" className="py-2 text-right">
-                      %
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {merchantDrawer.merchants.map((m) => (
-                    <tr key={m.merchant} className="border-b border-slate-100">
-                      <td className="py-2 pr-2">{m.merchant}</td>
-                      <td className="py-2 pr-2 text-right tabular-nums">
-                        {m.count}
-                      </td>
-                      <td className="py-2 pr-2 text-right tabular-nums">
-                        {formatUsd(m.totalCents)}
-                      </td>
-                      <td className="py-2 text-right tabular-nums">
-                        {m.pctOfBucket.toFixed(1)}%
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[320px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b text-ink-muted">
+                      <th scope="col" className="py-2 pr-2">
+                        Merchant
+                      </th>
+                      <th scope="col" className="py-2 pr-2 text-right">
+                        #
+                      </th>
+                      <th scope="col" className="py-2 pr-2 text-right">
+                        YTD
+                      </th>
+                      <th scope="col" className="py-2 text-right">
+                        %
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {merchantDrawer.merchants.map((m) => (
+                      <tr key={m.merchant} className="border-b border-slate-100">
+                        <td className="py-2 pr-2">{m.merchant}</td>
+                        <td className="py-2 pr-2 text-right tabular-nums">
+                          {m.count}
+                        </td>
+                        <td className="py-2 pr-2 text-right tabular-nums">
+                          {formatUsd(m.totalCents)}
+                        </td>
+                        <td className="py-2 text-right tabular-nums">
+                          {m.pctOfBucket.toFixed(1)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </>
         )}

@@ -11,24 +11,8 @@ function classNames(source: string) {
 }
 
 describe("check-design-tokens", () => {
-  it("defaults to scanning shared UI primitives and PR 2–3 migrated files", () => {
-    expect(DEFAULT_SCAN_PATHS).toEqual([
-      "src/components/ui",
-      "src/app/layout.tsx",
-      "src/app/page.tsx",
-      "src/app/ytd/page.tsx",
-      "src/components/Nav.tsx",
-      "src/components/Drawer.tsx",
-      "src/components/HealthBadge.tsx",
-      "src/components/ProgressRow.tsx",
-      "src/components/SankeyDiagram.tsx",
-      "src/components/SuggestedFixedExpensesPanel.tsx",
-      "src/app/transactions/page.tsx",
-      "src/app/import/page.tsx",
-      "src/app/loans/page.tsx",
-      "src/components/import",
-      "src/components/loans",
-    ]);
+  it("defaults to scanning every page and component in src/", () => {
+    expect(DEFAULT_SCAN_PATHS).toEqual(["src"]);
   });
 
   it("catches banned off-scale spacing classes", () => {
@@ -63,8 +47,11 @@ describe("check-design-tokens", () => {
     expect(findBannedSpacingInSource(source)).toEqual([]);
   });
 
-  it("reports no banned spacing in migrated design-system paths", () => {
-    const hits = scanPaths(DEFAULT_SCAN_PATHS, path.resolve(__dirname, "../../.."));
+  it("reports no banned spacing in src/", () => {
+    const hits = scanPaths(
+      [...DEFAULT_SCAN_PATHS],
+      path.resolve(__dirname, "../../.."),
+    );
     expect(hits).toEqual([]);
   });
 });

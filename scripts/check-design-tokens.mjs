@@ -2,33 +2,15 @@
 /**
  * Scan source files for off-scale Tailwind spacing classes.
  *
- * PR 1 default paths: ["src/components/ui"]
- * PR 2 adds the shell, dashboards, and dashboard components listed below.
- * PR 3 adds transactions, import, and loans. PR 4 will add settings.
+ * The design-system rollout is complete: scan every page and component in src/.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** Paths migrated onto the design system. Later PRs append remaining pages. */
-export const DEFAULT_SCAN_PATHS = [
-  "src/components/ui",
-  "src/app/layout.tsx",
-  "src/app/page.tsx",
-  "src/app/ytd/page.tsx",
-  "src/components/Nav.tsx",
-  "src/components/Drawer.tsx",
-  "src/components/HealthBadge.tsx",
-  "src/components/ProgressRow.tsx",
-  "src/components/SankeyDiagram.tsx",
-  "src/components/SuggestedFixedExpensesPanel.tsx",
-  "src/app/transactions/page.tsx",
-  "src/app/import/page.tsx",
-  "src/app/loans/page.tsx",
-  "src/components/import",
-  "src/components/loans",
-];
+/** Full-codebase lockdown. Test fixtures may include banned class names. */
+export const DEFAULT_SCAN_PATHS = ["src"];
 
 /** 4px base / 8px major rhythm. `0` is allowed as a reset. */
 export const ALLOWED_SPACING_STEPS = new Set([
@@ -123,16 +105,37 @@ export function findBannedSpacingInSource(source, filePath = "<source>") {
   return hits;
 }
 
+function isTestFile(filePath) {
+  const base = path.basename(filePath);
+  return (
+    base.endsWith(".test.ts") ||
+    base.endsWith(".test.tsx") ||
+    base.endsWith(".test.js") ||
+    base.endsWith(".test.jsx")
+  );
+}
+
 function walk(targetPath, files = []) {
   if (!fs.existsSync(targetPath)) return files;
   const stat = fs.statSync(targetPath);
   if (stat.isFile()) {
-    if (SCAN_EXTENSIONS.has(path.extname(targetPath))) files.push(targetPath);
+    if (
+      SCAN_EXTENSIONS.has(path.extname(targetPath)) &&
+      !isTestFile(targetPath)
+    ) {
+      files.push(targetPath);
+    }
     return files;
   }
 
   for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === ".next") continue;
+    if (
+      entry.name === "node_modules" ||
+      entry.name === ".next" ||
+      entry.name === "__tests__"
+    ) {
+      continue;
+    }
     walk(path.join(targetPath, entry.name), files);
   }
   return files;
@@ -171,6 +174,6 @@ if (isDirectRun()) {
   }
 
   console.log(
-    `check:design passed — no banned spacing in ${DEFAULT_SCAN_PATHS.join(", ")}`
+    `check:design passed — no banned spacing in ${DEFAULT_SCAN_PATHS.join(", ")} (all pages and components)`
   );
 }
