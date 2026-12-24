@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { Badge } from "@/components/ui";
 
 export function HealthBadge({
   health,
@@ -8,21 +8,8 @@ export function HealthBadge({
   label?: string;
 }) {
   return (
-    <span
-      className={clsx(
-        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium",
-        health === "green"
-          ? "bg-health-green-bg text-health-green"
-          : "bg-health-red-bg text-health-red"
-      )}
-    >
-      <span
-        className={clsx(
-          "h-2 w-2 rounded-full",
-          health === "green" ? "bg-health-green" : "bg-health-red"
-        )}
-      />
+    <Badge variant={health === "green" ? "positive" : "destructive"}>
       {label ?? (health === "green" ? "On track" : "Needs attention")}
-    </span>
+    </Badge>
   );
 }

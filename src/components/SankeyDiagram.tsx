@@ -3,13 +3,30 @@
 import { useMemo, useState } from "react";
 import { sankey, sankeyLinkHorizontal } from "d3-sankey";
 import { formatUsd } from "@/lib/money";
+import { EmptyState } from "@/components/ui";
 
 type NodeIn = { id: string; label: string; valueCents: number };
 type LinkIn = { source: string; target: string; valueCents: number };
 
-const CHART_WIDTH = 680;
-const CHART_HEIGHT = 360;
-const MARGIN = { top: 22, right: 16, bottom: 12, left: 12 };
+const CHART = {
+  inflow: "#1b7f5a",
+  outflow: "#c03530",
+  net: "#1a1f2e",
+  target: "#2563eb",
+  neutral: "#64748b",
+} as const;
+
+const CHART_WIDTH = 840;
+const CHART_HEIGHT = 420;
+const MARGIN = { top: 24, right: 48, bottom: 24, left: 48 };
+const LABEL_FONT_SIZE = 12;
+
+function nodeFill(id: string) {
+  if (id === "income") return CHART.inflow;
+  if (id === "surplus") return CHART.net;
+  if (id === "one_off") return CHART.outflow;
+  return CHART.neutral;
+}
 
 export function SankeyDiagram({
   nodes,
@@ -21,9 +38,11 @@ export function SankeyDiagram({
   onNodeClick?: (nodeId: string, label: string) => void;
 }) {
   const [hover, setHover] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
   const income = nodes.find((n) => n.id === "income")?.valueCents ?? 1;
 
   const layout = useMemo(() => {
+    if (nodes.length === 0) return null;
     const nodeIndex = new Map(nodes.map((n, i) => [n.id, i]));
     type SankeyNodeDatum = { name: string };
     type SankeyLinkDatum = {
@@ -39,6 +58,7 @@ export function SankeyDiagram({
         target: nodeIndex.get(l.target) ?? 0,
         value: l.valueCents / 100,
       }));
+    if (sl.length === 0) return null;
     const sk = sankey<SankeyNodeDatum, SankeyLinkDatum>()
       .nodeWidth(12)
       .nodePadding(18)
@@ -49,13 +69,25 @@ export function SankeyDiagram({
     return sk({ nodes: sn, links: sl });
   }, [nodes, links]);
 
-  const activeId = hover;
+  const activeId = hover ?? focused;
+
+  if (!layout) {
+    return (
+      <EmptyState
+        title="No income flow to show"
+        description="Year-to-date income and spending will appear here once the ledger has activity."
+      />
+    );
+  }
 
   return (
-    <div className="relative overflow-x-auto rounded-xl bg-white p-2 ring-1 ring-slate-200">
+    <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white p-4">
       <svg
+        role="img"
+        aria-label="Year-to-date income flow from income to spending categories and operating surplus"
         viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-        className="h-auto w-full min-w-[500px]"
+        className="h-auto w-full"
+        style={{ minWidth: CHART_WIDTH }}
       >
         {layout.links.map((link, i) => {
           const path = sankeyLinkHorizontal()(link);
@@ -69,7 +101,7 @@ export function SankeyDiagram({
               key={i}
               d={path}
               fill="none"
-              stroke="#94a3b8"
+              stroke={CHART.neutral}
               strokeOpacity={dim}
               strokeWidth={Math.max(1, link.width ?? 1)}
             />
@@ -85,33 +117,47 @@ export function SankeyDiagram({
           const nodeHeight = (node.y1 ?? 0) - (node.y0 ?? 0);
           const maxX0 = Math.max(...layout.nodes.map((n) => n.x0 ?? 0));
           const isRightColumn = (node.x0 ?? 0) >= maxX0 - 1;
+          const isActive = !activeId || activeId === id;
           return (
             <g
               key={id}
               transform={`translate(${node.x0},${node.y0})`}
+              tabIndex={0}
+              role="button"
+              aria-label={`${label}: ${formatUsd(val)} (${pct.toFixed(1)}% of income)`}
               onMouseEnter={() => setHover(id)}
               onMouseLeave={() => setHover(null)}
+              onFocus={() => setFocused(id)}
+              onBlur={() => setFocused(null)}
               onClick={() => onNodeClick?.(id, label)}
-              className="cursor-pointer"
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onNodeClick?.(id, label);
+                }
+              }}
+              className="cursor-pointer outline-none"
             >
               <title>
                 {label}: {formatUsd(val)} ({pct.toFixed(1)}% of income)
               </title>
               <rect
                 width={nodeWidth}
-                height={nodeHeight}
-                fill={id === "income" ? "#1b7f5a" : id === "surplus" ? "#3b82f6" : "#64748b"}
+                height={Math.max(nodeHeight, 1)}
+                fill={nodeFill(id)}
                 rx={2}
-                opacity={activeId && activeId !== id ? 0.45 : 0.9}
+                opacity={isActive ? 0.9 : 0.45}
+                stroke={focused === id ? CHART.target : "none"}
+                strokeWidth={focused === id ? 2 : 0}
               />
               <text
-                x={isRightColumn ? -6 : nodeWidth + 6}
+                x={isRightColumn ? -8 : nodeWidth + 8}
                 y={nodeHeight / 2}
                 textAnchor={isRightColumn ? "end" : "start"}
                 dominantBaseline="middle"
-                className="fill-ink text-[10px]"
+                className="fill-ink"
                 style={{
-                  fontSize: 10,
+                  fontSize: LABEL_FONT_SIZE,
                   paintOrder: "stroke",
                   stroke: "#ffffff",
                   strokeWidth: 3,
@@ -124,7 +170,7 @@ export function SankeyDiagram({
         })}
       </svg>
       {hover && (
-        <div className="absolute bottom-3 left-3 rounded-md bg-ink px-3 py-2 text-xs text-white shadow">
+        <div className="absolute bottom-3 left-3 rounded-lg bg-ink px-3 py-2 text-xs tabular-nums text-white shadow">
           {(() => {
             const n = nodes.find((x) => x.id === hover);
             if (!n) return null;
