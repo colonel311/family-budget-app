@@ -1,25 +1,13 @@
 "use client";
 
-import clsx from "clsx";
+import { Tabs } from "@/components/ui";
 
 export type IntakeTab = "bulk" | "single" | "loans";
 
-const TABS: { id: IntakeTab; label: string; subtitle: string }[] = [
-  {
-    id: "bulk",
-    label: "Bulk transactions",
-    subtitle: "CSV bank export",
-  },
-  {
-    id: "single",
-    label: "Single transaction",
-    subtitle: "One manual row",
-  },
-  {
-    id: "loans",
-    label: "Loans",
-    subtitle: "Loan setup form",
-  },
+const TABS: { id: IntakeTab; label: string }[] = [
+  { id: "bulk", label: "Bulk transactions" },
+  { id: "single", label: "Single transaction" },
+  { id: "loans", label: "Loans" },
 ];
 
 export function IntakeTabs({
@@ -30,30 +18,11 @@ export function IntakeTabs({
   onChange: (tab: IntakeTab) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-      {TABS.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          onClick={() => onChange(tab.id)}
-          className={clsx(
-            "rounded-xl px-4 py-3 text-left ring-1 transition",
-            active === tab.id
-              ? "bg-ink text-white ring-ink"
-              : "bg-white text-ink ring-slate-200 hover:ring-slate-300"
-          )}
-        >
-          <span className="block text-sm font-medium">{tab.label}</span>
-          <span
-            className={clsx(
-              "block text-xs",
-              active === tab.id ? "text-white/80" : "text-ink-muted"
-            )}
-          >
-            {tab.subtitle}
-          </span>
-        </button>
-      ))}
-    </div>
+    <Tabs
+      aria-label="Import method"
+      tabs={TABS}
+      value={active}
+      onChange={(id) => onChange(id as IntakeTab)}
+    />
   );
 }

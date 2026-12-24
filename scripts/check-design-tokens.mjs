@@ -4,7 +4,7 @@
  *
  * PR 1 default paths: ["src/components/ui"]
  * PR 2 adds the shell, dashboards, and dashboard components listed below.
- * PRs 3–4 will expand this further as remaining pages migrate.
+ * PR 3 adds transactions, import, and loans. PR 4 will add settings.
  */
 
 import fs from "node:fs";
@@ -23,6 +23,11 @@ export const DEFAULT_SCAN_PATHS = [
   "src/components/ProgressRow.tsx",
   "src/components/SankeyDiagram.tsx",
   "src/components/SuggestedFixedExpensesPanel.tsx",
+  "src/app/transactions/page.tsx",
+  "src/app/import/page.tsx",
+  "src/app/loans/page.tsx",
+  "src/components/import",
+  "src/components/loans",
 ];
 
 /** 4px base / 8px major rhythm. `0` is allowed as a reset. */
