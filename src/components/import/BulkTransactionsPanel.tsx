@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  Badge,
   Button,
   Card,
   Field,
@@ -18,6 +19,10 @@ const DEFAULT_MAPPING = {
   amount: "Amount",
   sourceId: "Transaction ID",
 };
+
+const DEFAULT_MAPPING_JSON = JSON.stringify(DEFAULT_MAPPING, null, 2);
+const STANDARD_COLUMNS_SUMMARY =
+  "Using standard columns (Date, Account, Merchant, Description, Amount, Transaction ID).";
 
 const textareaClassName =
   "w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-ink min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -132,10 +137,10 @@ function ImportPreviewCard({
 
 export function BulkTransactionsPanel() {
   const fileInputId = useId();
+  const mappingPanelId = useId();
   const [csv, setCsv] = useState("");
-  const [mappingJson, setMappingJson] = useState(
-    JSON.stringify(DEFAULT_MAPPING, null, 2)
-  );
+  const [mappingJson, setMappingJson] = useState(DEFAULT_MAPPING_JSON);
+  const [mappingExpanded, setMappingExpanded] = useState(false);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [sample, setSample] = useState<SampleRow[]>([]);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -143,6 +148,7 @@ export function BulkTransactionsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const mappingEdited = mappingJson !== DEFAULT_MAPPING_JSON;
 
   useEffect(() => {
     if (!preview) return;
@@ -247,16 +253,53 @@ export function BulkTransactionsPanel() {
         </p>
       </div>
 
-      <Field
-        label="Column mapping (JSON)"
-        helper="Match each ledger field to a header in your CSV."
-      >
-        <textarea
-          className={`${textareaClassName} h-40 font-mono text-xs`}
-          value={mappingJson}
-          onChange={(e) => setMappingJson(e.target.value)}
-        />
-      </Field>
+      <div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            aria-expanded={mappingExpanded}
+            aria-controls={mappingPanelId}
+            onClick={() => setMappingExpanded((open) => !open)}
+          >
+            Custom column mapping (advanced)
+          </Button>
+          {!mappingExpanded && mappingEdited ? (
+            <Badge variant="warning">Custom mapping active</Badge>
+          ) : null}
+        </div>
+        {!mappingExpanded && !mappingEdited ? (
+          <p className="mt-2 text-sm text-ink-muted">{STANDARD_COLUMNS_SUMMARY}</p>
+        ) : null}
+        <div
+          id={mappingPanelId}
+          hidden={!mappingExpanded}
+          className={mappingExpanded ? "mt-4 space-y-3" : undefined}
+        >
+          <p className="text-sm text-ink-muted">
+            Only edit this if your bank CSV uses different column headers.
+          </p>
+          <Field
+            label="Column mapping (JSON)"
+            helper="Match each ledger field to a header in your CSV."
+          >
+            <textarea
+              className={`${textareaClassName} h-40 font-mono text-xs`}
+              value={mappingJson}
+              onChange={(e) => setMappingJson(e.target.value)}
+            />
+          </Field>
+          {mappingEdited ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setMappingJson(DEFAULT_MAPPING_JSON)}
+            >
+              Reset to defaults
+            </Button>
+          ) : null}
+        </div>
+      </div>
 
       <Field
         label="CSV contents"
