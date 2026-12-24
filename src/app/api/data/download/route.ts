@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
-import { getDbPath } from "@/db/client";
 import {
   getBackupsDirectory,
+  readLiveDatabaseSnapshot,
   sanitizeBackupBasename,
 } from "@/lib/database-backup";
 
@@ -15,8 +15,22 @@ export async function GET(req: Request) {
   let downloadName: string;
 
   if (file === "current") {
-    filePath = getDbPath();
     downloadName = `budget-${new Date().toISOString().slice(0, 10)}.db`;
+    try {
+      const buffer = await readLiveDatabaseSnapshot();
+      return new NextResponse(new Uint8Array(buffer), {
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": `attachment; filename="${downloadName}"`,
+          "Content-Length": String(buffer.length),
+        },
+      });
+    } catch (e) {
+      if (e instanceof Error && e.message === "NO_DATABASE") {
+        return NextResponse.json({ error: "File not found" }, { status: 404 });
+      }
+      throw e;
+    }
   } else {
     const basename = sanitizeBackupBasename(file);
     if (!basename) {

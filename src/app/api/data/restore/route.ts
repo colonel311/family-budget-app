@@ -31,7 +31,10 @@ export async function POST(req: Request) {
       previousBackupFilename: result.previousBackupFilename,
     });
   } catch (e) {
-    if (e instanceof Error && e.message === "INVALID_SQLITE") {
+    if (
+      e instanceof Error &&
+      (e.message === "INVALID_SQLITE" || e.message === "INVALID_BUDGET_SCHEMA")
+    ) {
       return NextResponse.json(
         {
           error:
