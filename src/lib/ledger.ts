@@ -16,7 +16,9 @@ import { resolveClassification, type RuleRow } from "@/lib/categorize";
 import {
   daysInMonth,
   inMonth,
+  monthBounds,
   monthElapsedFraction,
+  mtdEffectiveAsOf,
   parseIsoDate,
   todayIsoDate,
 } from "@/lib/dates";
@@ -368,6 +370,40 @@ export function getSinkingFunds() {
   return getDb().select().from(sinkingFunds).all();
 }
 
+const BILL_PAYMENT_AMOUNT_LOW = 0.75;
+const BILL_PAYMENT_AMOUNT_HIGH = 1.25;
+const BILL_PAID_THRESHOLD = 0.9;
+
+/**
+ * Sum committed expense lines that look like this bill's payment (not whole-bucket totals).
+ * Requires fixed spend class, non–one-off, and amount within 75–125% of expected.
+ */
+export function recurringBillPaidCents(
+  lines: EffectiveLine[],
+  bucket: string,
+  expectedAmountCents: number
+): number {
+  if (expectedAmountCents <= 0) return 0;
+  const lo = Math.round(expectedAmountCents * BILL_PAYMENT_AMOUNT_LOW);
+  const hi = Math.round(expectedAmountCents * BILL_PAYMENT_AMOUNT_HIGH);
+  return Math.abs(
+    sumCents(
+      lines.filter(
+        (l) =>
+          l.bucket === bucket &&
+          l.kind === "expense" &&
+          l.amountUsdCents < 0 &&
+          l.spendClass === "fixed" &&
+          !l.oneOff
+      ),
+      (l) => {
+        const abs = Math.abs(l.amountUsdCents);
+        return abs >= lo && abs <= hi ? l.amountUsdCents : 0;
+      }
+    )
+  );
+}
+
 export type MtdSnapshot = {
   asOf: string;
   year: number;
@@ -414,17 +450,15 @@ export function buildMtdSnapshot(
   month: number,
   asOf: string = todayIsoDate()
 ): MtdSnapshot {
-  const start = `${year}-${String(month).padStart(2, "0")}-01`;
-  const dim = daysInMonth(year, month);
-  const end = `${year}-${String(month).padStart(2, "0")}-${String(dim).padStart(2, "0")}`;
-  const endDate = asOf < end ? asOf : end;
+  const { start } = monthBounds(year, month);
+  const { ledgerEndDate, paceAsOf } = mtdEffectiveAsOf(year, month, asOf);
 
-  const lines = getEffectiveLedger({ startDate: start, endDate: endDate });
+  const lines = getEffectiveLedger({ startDate: start, endDate: ledgerEndDate });
   const settings = getBudgetSettings();
   const target = settings?.monthlyNetCashTargetCents ?? 0;
 
   const mtdCash = cashAccountFlowCents(lines);
-  const elapsed = monthElapsedFraction(start, asOf);
+  const elapsed = monthElapsedFraction(start, paceAsOf);
   const projected =
     elapsed > 0 ? Math.round(mtdCash / elapsed) : mtdCash;
 
@@ -451,7 +485,7 @@ export function buildMtdSnapshot(
         spent,
         lim.monthlyLimitCents,
         start,
-        asOf
+        paceAsOf
       ),
       spendClass: "variable" as const,
     };
@@ -462,17 +496,16 @@ export function buildMtdSnapshot(
 
   const bills = getRecurringBills();
   const recurringBillRows = bills.map((bill) => {
-    const paid = Math.abs(
-      sumCents(
-        lines.filter((l) => l.bucket === bill.bucket && l.kind === "expense"),
-        (l) => l.amountUsdCents < 0
-      )
+    const paid = recurringBillPaidCents(
+      lines,
+      bill.bucket,
+      bill.expectedAmountCents
     );
-    const as = parseIsoDate(asOf);
+    const statusDay = parseIsoDate(paceAsOf);
     let status: "paid" | "pending" | "overdue" = "pending";
-    if (paid >= bill.expectedAmountCents * 0.9) {
+    if (paid >= bill.expectedAmountCents * BILL_PAID_THRESHOLD) {
       status = "paid";
-    } else if (as.getDate() > bill.expectedDayOfMonth) {
+    } else if (statusDay.getDate() > bill.expectedDayOfMonth) {
       status = "overdue";
     }
     return {
@@ -488,6 +521,7 @@ export function buildMtdSnapshot(
 
   const funds = getSinkingFunds();
   const sinkingRows = funds.map((fund) => {
+    // Calendar-year YTD accrual only — prior-year reserves are not carried forward (see docs/ledger-month-math.md).
     const monthsElapsed = month;
     const reservedYtd = fund.monthlyReserveCents * monthsElapsed;
     const cashPaidMtd = Math.abs(
@@ -520,7 +554,7 @@ export function buildMtdSnapshot(
     sinkingRows.some((s) => s.health === "red");
 
   return {
-    asOf,
+    asOf: paceAsOf,
     year,
     month,
     monthlyNetCashTargetCents: target,
@@ -748,11 +782,9 @@ export function reconcileTotals(
   asOf: string = todayIsoDate()
 ): { mtdLedgerSpend: number; mtdBucketSum: number; match: boolean } {
   const snap = buildMtdSnapshot(year, month, asOf);
-  const start = `${year}-${String(month).padStart(2, "0")}-01`;
-  const dim = daysInMonth(year, month);
-  const end = `${year}-${String(month).padStart(2, "0")}-${dim}`;
-  const endDate = asOf < end ? asOf : end;
-  const lines = getEffectiveLedger({ startDate: start, endDate });
+  const { start } = monthBounds(year, month);
+  const { ledgerEndDate } = mtdEffectiveAsOf(year, month, asOf);
+  const lines = getEffectiveLedger({ startDate: start, endDate: ledgerEndDate });
   const mtdLedgerSpend = Math.abs(accrualSpendCents(lines));
   const mtdBucketSum = snap.variableBuckets.reduce(
     (a, b) => a + b.spentCents,

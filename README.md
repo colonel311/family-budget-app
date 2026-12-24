@@ -107,7 +107,7 @@ flowchart LR
 - **`categorization_rules`** — merchant/keyword rules applied at read time; overrides win.
 - **`budget_settings`**, **`category_limits`**, **`recurring_bills`**, **`sinking_funds`**, **`loans`** — targets, checklists, and payoff tracking.
 
-All dashboards and drill-downs call the same **`getEffectiveLedger()`** path in `src/lib/ledger.ts` so numbers tie out.
+All dashboards and drill-downs call the same **`getEffectiveLedger()`** path in `src/lib/ledger.ts` so numbers tie out. Month boundaries, household timezone, sinking-fund year rules, and demo bucket overlaps are documented in [`docs/ledger-month-math.md`](docs/ledger-month-math.md).
 
 SQLite opens in **WAL** mode (`journal_mode = WAL`) so reads can proceed while a backup is written.
 
