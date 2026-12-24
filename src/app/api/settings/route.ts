@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/db/client";
-import {
-  budgetSettings,
-  categoryLimits,
-  loans,
-  recurringBills,
-  sinkingFunds,
-} from "@/db/schema";
-import { getBudgetSettings, getCategoryLimits, getRecurringBills, getSinkingFunds } from "@/lib/ledger";
 import { getDbPath } from "@/db/client";
 import fs from "node:fs";
+import { getBudgetSettings, getCategoryLimits, getRecurringBills, getSinkingFunds } from "@/lib/ledger";
+import { settingsPutSchema } from "@/lib/settings-put-schema";
+import {
+  SettingsSyncError,
+  applySettingsPut,
+} from "@/lib/settings-sync";
 
 export async function GET() {
   const databasePath = getDbPath();
@@ -38,62 +35,26 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  const body = await req.json();
-  const db = getDb();
-
-  if (body.monthlyNetCashTargetCents !== undefined) {
-    db.insert(budgetSettings)
-      .values({
-        id: 1,
-        monthlyNetCashTargetCents: body.monthlyNetCashTargetCents,
-      })
-      .onConflictDoUpdate({
-        target: budgetSettings.id,
-        set: {
-          monthlyNetCashTargetCents: body.monthlyNetCashTargetCents,
-        },
-      })
-      .run();
+  let json: unknown;
+  try {
+    json = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  if (body.categoryLimits) {
-    for (const row of body.categoryLimits as {
-      bucket: string;
-      monthlyLimitCents: number;
-      spendClass?: "fixed" | "variable";
-    }[]) {
-      db.insert(categoryLimits)
-        .values({
-          bucket: row.bucket,
-          monthlyLimitCents: row.monthlyLimitCents,
-          spendClass: row.spendClass ?? "variable",
-        })
-        .onConflictDoUpdate({
-          target: categoryLimits.bucket,
-          set: {
-            monthlyLimitCents: row.monthlyLimitCents,
-            ...(row.spendClass !== undefined
-              ? { spendClass: row.spendClass }
-              : {}),
-          },
-        })
-        .run();
-    }
+  const parsed = settingsPutSchema.safeParse(json);
+  if (!parsed.success) {
+    const message = parsed.error.errors.map((e) => e.message).join("; ");
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  if (body.recurringBills) {
-    db.update(loans).set({ recurringBillId: null }).run();
-    db.delete(recurringBills).run();
-    for (const bill of body.recurringBills) {
-      db.insert(recurringBills).values(bill).run();
+  try {
+    applySettingsPut(parsed.data);
+  } catch (err) {
+    if (err instanceof SettingsSyncError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
     }
-  }
-
-  if (body.sinkingFunds) {
-    db.delete(sinkingFunds).run();
-    for (const fund of body.sinkingFunds) {
-      db.insert(sinkingFunds).values(fund).run();
-    }
+    throw err;
   }
 
   return NextResponse.json({ ok: true });

@@ -5,6 +5,14 @@ import {
   DataPersistencePanel,
   type BackupRow,
 } from "@/components/settings/DataPersistencePanel";
+import {
+  RecurringBillsEditor,
+  type RecurringBillRow,
+} from "@/components/settings/RecurringBillsEditor";
+import {
+  SinkingFundsEditor,
+  type SinkingFundRow,
+} from "@/components/settings/SinkingFundsEditor";
 import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
 import {
   Button,
@@ -17,7 +25,7 @@ import {
   StatusBanner,
   TextInput,
 } from "@/components/ui";
-import { formatUsd, parseUsdToCents } from "@/lib/money";
+import { parseUsdToCents } from "@/lib/money";
 
 type SettingsPayload = {
   dataInfo?: {
@@ -28,20 +36,34 @@ type SettingsPayload = {
   };
   settings: { monthlyNetCashTargetCents: number } | null;
   categoryLimits: { id: number; bucket: string; monthlyLimitCents: number }[];
-  recurringBills: {
-    id: number;
-    name: string;
-    bucket: string;
-    expectedAmountCents: number;
-    expectedDayOfMonth: number;
-  }[];
-  sinkingFunds: {
-    id: number;
-    name: string;
-    bucket: string;
-    monthlyReserveCents: number;
-  }[];
+  recurringBills: RecurringBillRow[];
+  sinkingFunds: SinkingFundRow[];
 };
+
+function billsForApi(bills: RecurringBillRow[]) {
+  return bills.map((bill) => {
+    const { id, name, bucket, expectedAmountCents, expectedDayOfMonth } = bill;
+    const row = {
+      name: name.trim(),
+      bucket: bucket.trim(),
+      expectedAmountCents,
+      expectedDayOfMonth,
+    };
+    return id !== undefined ? { ...row, id } : row;
+  });
+}
+
+function fundsForApi(funds: SinkingFundRow[]) {
+  return funds.map((fund) => {
+    const { id, name, bucket, monthlyReserveCents } = fund;
+    const row = {
+      name: name.trim(),
+      bucket: bucket.trim(),
+      monthlyReserveCents,
+    };
+    return id !== undefined ? { ...row, id } : row;
+  });
+}
 
 export default function SettingsPage() {
   const [data, setData] = useState<SettingsPayload | null>(null);
@@ -108,12 +130,22 @@ export default function SettingsPage() {
         body: JSON.stringify({
           monthlyNetCashTargetCents: parseUsdToCents(cashTarget),
           categoryLimits: data.categoryLimits,
+          recurringBills: billsForApi(data.recurringBills),
+          sinkingFunds: fundsForApi(data.sinkingFunds),
         }),
       });
       if (!res.ok) {
-        throw new Error("Could not save settings.");
+        let message = "Could not save settings.";
+        try {
+          const errBody = (await res.json()) as { error?: string };
+          if (errBody.error) message = errBody.error;
+        } catch {
+          /* use default */
+        }
+        throw new Error(message);
       }
       setSaved(true);
+      await load();
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       setSaveError(
@@ -221,57 +253,21 @@ export default function SettingsPage() {
         )}
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card as="section" variant="page">
-          <h2 className="text-lg font-semibold text-ink">Recurring bills</h2>
-          {data.recurringBills.length === 0 ? (
-            <div className="mt-4">
-              <EmptyState
-                title="No recurring bills"
-                description="Linked bills will appear here with due dates and expected amounts."
-              />
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-2">
-              {data.recurringBills.map((bill) => (
-                <li key={bill.id}>
-                  <Card variant="compact" className="bg-surface">
-                    <p className="font-medium text-ink">{bill.name}</p>
-                    <p className="mt-1 text-sm tabular-nums text-ink-muted">
-                      {formatUsd(bill.expectedAmountCents)} on day{" "}
-                      {bill.expectedDayOfMonth}
-                    </p>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-          )}
+          <RecurringBillsEditor
+            bills={data.recurringBills}
+            onChange={(recurringBills) =>
+              setData({ ...data, recurringBills })
+            }
+          />
         </Card>
 
         <Card as="section" variant="page">
-          <h2 className="text-lg font-semibold text-ink">Sinking funds</h2>
-          {data.sinkingFunds.length === 0 ? (
-            <div className="mt-4">
-              <EmptyState
-                title="No sinking funds"
-                description="Reserve funds will appear here with the monthly amount set aside."
-              />
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-2">
-              {data.sinkingFunds.map((fund) => (
-                <li key={fund.id}>
-                  <Card variant="compact" className="bg-surface">
-                    <p className="font-medium text-ink">{fund.name}</p>
-                    <p className="mt-1 text-sm tabular-nums text-ink-muted">
-                      Reserve {formatUsd(fund.monthlyReserveCents)}/mo ·{" "}
-                      {fund.bucket}
-                    </p>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-          )}
+          <SinkingFundsEditor
+            funds={data.sinkingFunds}
+            onChange={(sinkingFunds) => setData({ ...data, sinkingFunds })}
+          />
         </Card>
       </div>
 
@@ -282,7 +278,7 @@ export default function SettingsPage() {
       ) : null}
       {saved ? (
         <StatusBanner variant="positive" title="Settings saved">
-          Your cash target and category limits are updated.
+          Cash target, limits, recurring bills, and sinking funds are updated.
         </StatusBanner>
       ) : null}
 
