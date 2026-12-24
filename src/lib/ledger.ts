@@ -9,8 +9,8 @@ import {
   transactionOverrides,
   transactionSplits,
   type TransactionKind,
-  isCashAccount,
 } from "@/db/schema";
+import { isCashAccount, loadAccountTypeIndex } from "@/lib/accounts";
 import { resolveClassification } from "@/lib/categorize";
 import { loadRuleRows } from "@/lib/categorization-rules";
 import {
@@ -107,6 +107,7 @@ export function getEffectiveLedger(
   }
 
   const spendCtx = buildBucketSpendClassContext();
+  const accountTypes = loadAccountTypeIndex();
   const lines: EffectiveLine[] = [];
 
   const attachSpendClass = (
@@ -208,7 +209,8 @@ export function getEffectiveLedger(
         account: m.account,
         amountUsdCents: m.amountUsdCents,
       },
-      rules
+      rules,
+      accountTypes
     );
 
     const bucket = ov?.bucket ?? base.bucket;
@@ -316,7 +318,8 @@ export function spendClassTotalCents(
 
 /** Cash flow on cash accounts only */
 export function cashAccountFlowCents(lines: EffectiveLine[]): number {
-  return sumCents(lines, (l) => isCashAccount(l.account));
+  const accountTypes = loadAccountTypeIndex();
+  return sumCents(lines, (l) => isCashAccount(l.account, accountTypes));
 }
 
 export function isOnPace(
@@ -608,6 +611,7 @@ export function buildYtdSnapshot(
   const lines = getEffectiveLedger({ startDate: start, endDate: asOf });
   const settings = getBudgetSettings();
   const target = settings?.monthlyNetCashTargetCents ?? 0;
+  const accountTypes = loadAccountTypeIndex();
 
   const incomeCents = Math.abs(
     sumCents(lines, (l) => l.kind === "income" && l.amountUsdCents > 0)
@@ -714,7 +718,9 @@ export function buildYtdSnapshot(
       continue;
     }
     const monthLines = lines.filter((l) => inMonth(l.date, year, m));
-    const cashLines = monthLines.filter((l) => isCashAccount(l.account));
+    const cashLines = monthLines.filter((l) =>
+      isCashAccount(l.account, accountTypes)
+    );
     const inflow = sumCents(cashLines, (l) => l.amountUsdCents > 0);
     const outflow = Math.abs(
       sumCents(cashLines, (l) => l.amountUsdCents < 0)

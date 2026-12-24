@@ -4,7 +4,13 @@ import { execSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDatabase, getDb } from "@/db/client";
-import { loans, recurringBills, sinkingFunds } from "@/db/schema";
+import {
+  accounts,
+  loans,
+  masterTransactions,
+  recurringBills,
+  sinkingFunds,
+} from "@/db/schema";
 import { applySettingsPut } from "./settings-sync";
 import { settingsPutSchema } from "./settings-put-schema";
 
@@ -124,6 +130,70 @@ describe("applySettingsPut recurring bills", () => {
 
     const loan = db.select().from(loans).get();
     expect(loan?.recurringBillId).toBeNull();
+  });
+});
+
+describe("applySettingsPut accounts", () => {
+  it("renames account and updates master transaction references", () => {
+    const db = getDb();
+    const acct = db
+      .insert(accounts)
+      .values({ name: "Old Checking", type: "checking" })
+      .run();
+    const acctId = Number(acct.lastInsertRowid);
+    db.insert(masterTransactions)
+      .values({
+        id: "mt-1",
+        date: "2025-06-01",
+        account: "Old Checking",
+        merchantRaw: "Pay",
+        descriptionRaw: "Pay",
+        amountUsdCents: -100,
+        source: "test",
+        sourceId: "s1",
+        importedAt: "2025-06-01",
+      })
+      .run();
+
+    applySettingsPut({
+      accounts: [
+        { id: acctId, name: "New Checking", type: "checking" },
+      ],
+    });
+
+    const txn = db.select().from(masterTransactions).get();
+    expect(txn?.account).toBe("New Checking");
+    const row = db.select().from(accounts).get();
+    expect(row?.name).toBe("New Checking");
+  });
+
+  it("refuses to delete account with transactions", () => {
+    const db = getDb();
+    const acct = db
+      .insert(accounts)
+      .values({ name: "Busy", type: "checking" })
+      .run();
+    const acctId = Number(acct.lastInsertRowid);
+    db.insert(masterTransactions)
+      .values({
+        id: "mt-2",
+        date: "2025-06-02",
+        account: "Busy",
+        merchantRaw: "X",
+        descriptionRaw: "X",
+        amountUsdCents: 50,
+        source: "test",
+        sourceId: "s2",
+        importedAt: "2025-06-02",
+      })
+      .run();
+
+    expect(() =>
+      applySettingsPut({
+        accounts: [],
+      })
+    ).toThrow(/Cannot remove account/);
+    expect(db.select().from(accounts).where(eq(accounts.id, acctId)).get()).toBeTruthy();
   });
 });
 

@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { getDbPath, getSqlite } from "./client";
+import { LEGACY_DEFAULT_ACCOUNTS } from "./legacy-accounts";
 import { seedCommitmentDemoBuckets } from "./seed-commitment-demo";
 import { deterministicId } from "@/lib/import-csv";
 
@@ -67,6 +68,7 @@ function main() {
   sqlite.exec("DELETE FROM sinking_funds");
   sqlite.exec("DELETE FROM budget_settings");
   sqlite.exec("DELETE FROM classification_dismissals");
+  sqlite.exec("DELETE FROM accounts");
 
   const importedAt = new Date().toISOString();
   const year = 2025;
@@ -172,6 +174,13 @@ function main() {
   rules.forEach(([pattern, bucket, kind], i) => {
     insertRule.run(pattern, bucket, kind, 50 + i);
   });
+
+  const insertAccount = sqlite.prepare(
+    `INSERT INTO accounts (name, type) VALUES (?, ?)`
+  );
+  for (const row of LEGACY_DEFAULT_ACCOUNTS) {
+    insertAccount.run(row.name, row.type);
+  }
 
   sqlite
     .prepare(

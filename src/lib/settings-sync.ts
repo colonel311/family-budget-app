@@ -1,9 +1,11 @@
 import { eq, inArray } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db/client";
 import {
+  accounts,
   budgetSettings,
   categoryLimits,
   loans,
+  masterTransactions,
   recurringBills,
   sinkingFunds,
 } from "@/db/schema";
@@ -124,6 +126,79 @@ function syncSinkingFunds(
     .run();
 }
 
+function syncAccounts(
+  rows: NonNullable<SettingsPutBody["accounts"]>
+): void {
+  const db = getDb();
+  const sqlite = getSqlite();
+  const existingRows = db
+    .select({ id: accounts.id, name: accounts.name })
+    .from(accounts)
+    .all();
+  const existingById = new Map(existingRows.map((r) => [r.id, r.name]));
+  const retainedIds = new Set<number>();
+  const seenNames = new Set<string>();
+
+  for (const row of rows) {
+    const name = row.name.trim();
+    const key = name.toLowerCase();
+    if (seenNames.has(key)) {
+      throw new SettingsSyncError(`Duplicate account name "${name}".`);
+    }
+    seenNames.add(key);
+
+    if (row.id !== undefined) {
+      const priorName = existingById.get(row.id);
+      if (priorName === undefined) {
+        throw new SettingsSyncError(`Account id ${row.id} was not found.`);
+      }
+      db.update(accounts)
+        .set({ name, type: row.type })
+        .where(eq(accounts.id, row.id))
+        .run();
+      if (priorName !== name) {
+        db.update(masterTransactions)
+          .set({ account: name })
+          .where(eq(masterTransactions.account, priorName))
+          .run();
+      }
+      retainedIds.add(row.id);
+      continue;
+    }
+
+    const inserted = db
+      .insert(accounts)
+      .values({ name, type: row.type })
+      .run();
+    retainedIds.add(Number(inserted.lastInsertRowid));
+  }
+
+  const idsToDelete = existingRows
+    .map((r) => r.id)
+    .filter((id) => !retainedIds.has(id));
+
+  for (const id of idsToDelete) {
+    const name = existingById.get(id);
+    if (!name) continue;
+    const usage = sqlite
+      .prepare(
+        `SELECT COUNT(*) as c FROM master_transactions WHERE account = ?`
+      )
+      .get(name) as { c: number };
+    if (usage.c > 0) {
+      throw new SettingsSyncError(
+        `Cannot remove account "${name}" — ${usage.c} transaction(s) still reference it.`
+      );
+    }
+  }
+
+  if (idsToDelete.length > 0) {
+    db.delete(accounts)
+      .where(inArray(accounts.id, idsToDelete))
+      .run();
+  }
+}
+
 /** Applies a validated settings PUT body inside one SQLite transaction. */
 export function applySettingsPut(body: SettingsPutBody): void {
   const sqlite = getSqlite();
@@ -172,6 +247,10 @@ export function applySettingsPut(body: SettingsPutBody): void {
 
     if (body.sinkingFunds) {
       syncSinkingFunds(body.sinkingFunds);
+    }
+
+    if (body.accounts) {
+      syncAccounts(body.accounts);
     }
   })();
 }
