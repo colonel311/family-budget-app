@@ -2,7 +2,6 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import {
   budgetSettings,
-  categorizationRules,
   categoryLimits,
   masterTransactions,
   recurringBills,
@@ -12,7 +11,8 @@ import {
   type TransactionKind,
   isCashAccount,
 } from "@/db/schema";
-import { resolveClassification, type RuleRow } from "@/lib/categorize";
+import { resolveClassification } from "@/lib/categorize";
+import { loadRuleRows } from "@/lib/categorization-rules";
 import {
   daysInMonth,
   inMonth,
@@ -67,26 +67,11 @@ export type LedgerFilters = {
   search?: string;
 };
 
-function loadRules(): RuleRow[] {
-  const db = getDb();
-  return db
-    .select()
-    .from(categorizationRules)
-    .all()
-    .map((r) => ({
-      pattern: r.pattern,
-      matchField: r.matchField,
-      bucket: r.bucket,
-      kind: r.kind,
-      priority: r.priority,
-    }));
-}
-
 export function getEffectiveLedger(
   filters: LedgerFilters = {}
 ): EffectiveLine[] {
   const db = getDb();
-  const rules = loadRules();
+  const rules = loadRuleRows();
 
   let q = db.select().from(masterTransactions);
   const conditions = [];

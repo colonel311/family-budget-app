@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRuleFromMerchant, getMasterById } from "@/lib/overrides";
-import type { TransactionKind } from "@/db/schema";
+import { categorizationRuleInputSchema } from "@/lib/categorization-rules-schema";
 
 export async function POST(
   req: Request,
@@ -11,12 +11,32 @@ export async function POST(
   if (!master) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  const body = await req.json();
-  const pattern = (body.pattern ?? master.merchantRaw).toLowerCase();
-  createRuleFromMerchant({
-    pattern,
+  let json: unknown;
+  try {
+    json = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const body = (json ?? {}) as Record<string, unknown>;
+  const parsed = categorizationRuleInputSchema.safeParse({
+    pattern: body.pattern ?? master.merchantRaw,
+    matchField: body.matchField ?? "merchant",
     bucket: body.bucket,
-    kind: body.kind as TransactionKind,
+    kind: body.kind,
+    priority: body.priority ?? 50,
   });
-  return NextResponse.json({ ok: true });
+  if (!parsed.success) {
+    const message = parsed.error.errors.map((e) => e.message).join("; ");
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  const rule = createRuleFromMerchant({
+    pattern: parsed.data.pattern,
+    matchField: parsed.data.matchField,
+    bucket: parsed.data.bucket,
+    kind: parsed.data.kind,
+    priority: parsed.data.priority,
+  });
+  return NextResponse.json({ ok: true, rule });
 }
