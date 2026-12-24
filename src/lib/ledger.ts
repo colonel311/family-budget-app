@@ -19,7 +19,6 @@ import {
   monthBounds,
   monthElapsedFraction,
   mtdEffectiveAsOf,
-  parseIsoDate,
   todayIsoDate,
 } from "@/lib/dates";
 import {
@@ -29,6 +28,11 @@ import {
   spendClassLabel,
   type SpendClass,
 } from "@/lib/spend-class";
+import {
+  buildMtdNeedsAttention,
+  type MtdAttentionItem,
+} from "@/lib/mtd-needs-attention";
+import { recurringBillDueStatus } from "@/lib/mtd-bill-due";
 
 export type { SpendClass } from "@/lib/spend-class";
 
@@ -426,6 +430,7 @@ export type MtdSnapshot = {
     health: "green" | "red";
   }[];
   oneOffs: EffectiveLine[];
+  needsAttention: MtdAttentionItem[];
   overallHealth: "green" | "red";
 };
 
@@ -485,13 +490,14 @@ export function buildMtdSnapshot(
       bill.bucket,
       bill.expectedAmountCents
     );
-    const statusDay = parseIsoDate(paceAsOf);
-    let status: "paid" | "pending" | "overdue" = "pending";
-    if (paid >= bill.expectedAmountCents * BILL_PAID_THRESHOLD) {
-      status = "paid";
-    } else if (statusDay.getDate() > bill.expectedDayOfMonth) {
-      status = "overdue";
-    }
+    const status = recurringBillDueStatus(
+      year,
+      month,
+      bill,
+      paceAsOf,
+      paid,
+      BILL_PAID_THRESHOLD
+    );
     return {
       id: bill.id,
       name: bill.name,
@@ -531,6 +537,17 @@ export function buildMtdSnapshot(
 
   const oneOffs = lines.filter((l) => l.oneOff);
 
+  const needsAttention = buildMtdNeedsAttention({
+    year,
+    month,
+    asOf: paceAsOf,
+    monthStart: start,
+    ledgerEndDate,
+    lines,
+    recurringBills: bills,
+    paidThresholdFraction: BILL_PAID_THRESHOLD,
+  });
+
   const anyRed =
     cashHealth === "red" ||
     variableBuckets.some((b) => b.health === "red") ||
@@ -551,6 +568,7 @@ export function buildMtdSnapshot(
     recurringBills: recurringBillRows,
     sinkingFunds: sinkingRows,
     oneOffs,
+    needsAttention,
     overallHealth: anyRed ? "red" : "green",
   };
 }
