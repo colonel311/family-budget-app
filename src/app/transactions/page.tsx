@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Badge,
   Button,
@@ -27,10 +28,13 @@ const KINDS: TransactionKind[] = [
   "refund_offset",
 ];
 
-export default function TransactionsPage() {
+function TransactionsPageInner() {
+  const searchParams = useSearchParams();
   const [rows, setRows] = useState<EffectiveLine[]>([]);
   const [search, setSearch] = useState("");
   const [bucket, setBucket] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
   const [overriddenOnly, setOverriddenOnly] = useState(false);
   const [oneOffOnly, setOneOffOnly] = useState(false);
@@ -54,12 +58,26 @@ export default function TransactionsPage() {
   } | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    const sd = searchParams.get("startDate");
+    const ed = searchParams.get("endDate");
+    const b = searchParams.get("bucket");
+    if (sd) setStartDate(sd);
+    if (ed) setEndDate(ed);
+    if (b) setBucket(b);
+    if (searchParams.get("uncategorizedOnly") === "1") {
+      setUncategorizedOnly(true);
+    }
+  }, [searchParams]);
+
   const load = useCallback(async () => {
     setError(null);
     try {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (bucket) params.set("bucket", bucket);
+      if (startDate) params.set("startDate", startDate);
+      if (endDate) params.set("endDate", endDate);
       if (uncategorizedOnly) params.set("uncategorizedOnly", "1");
       if (overriddenOnly) params.set("overriddenOnly", "1");
       if (oneOffOnly) params.set("oneOffOnly", "1");
@@ -77,7 +95,15 @@ export default function TransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, bucket, uncategorizedOnly, overriddenOnly, oneOffOnly]);
+  }, [
+    search,
+    bucket,
+    startDate,
+    endDate,
+    uncategorizedOnly,
+    overriddenOnly,
+    oneOffOnly,
+  ]);
 
   useEffect(() => {
     void load();
@@ -464,5 +490,20 @@ export default function TransactionsPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function TransactionsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-8">
+          <PageHeader title="Transactions" />
+          <LoadingState label="Loading transactions…" />
+        </div>
+      }
+    >
+      <TransactionsPageInner />
+    </Suspense>
   );
 }
