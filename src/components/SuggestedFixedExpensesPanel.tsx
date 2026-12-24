@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatUsd } from "@/lib/money";
 import { Button, Card, ErrorState, LoadingState } from "@/components/ui";
+import { apiFetch } from "@/lib/api-fetch";
 
 export type FixedExpenseProposalDto = {
   proposalKey: string;
@@ -35,7 +36,7 @@ export function SuggestedFixedExpensesPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/classification/proposals?minConfidence=${minConfidence}`,
       );
       if (!res.ok) {
@@ -61,7 +62,7 @@ export function SuggestedFixedExpensesPanel({
 
   const act = async (proposalKey: string, action: "accept" | "dismiss") => {
     setBusyKey(proposalKey);
-    await fetch("/api/classification/proposals", {
+    await apiFetch("/api/classification/proposals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, proposalKey }),

@@ -13,6 +13,7 @@ import {
   TextInput,
 } from "@/components/ui";
 import type { TransactionKind } from "@/db/schema";
+import { apiFetch } from "@/lib/api-fetch";
 
 export type CategorizationRuleUiRow = {
   id: number;
@@ -55,7 +56,7 @@ export function CategorizationRulesEditor() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await fetch("/api/rules");
+      const res = await apiFetch("/api/rules");
       if (!res.ok) throw new Error("Could not load rules.");
       const data = await res.json();
       setRules(data.rules ?? []);
@@ -79,7 +80,7 @@ export function CategorizationRulesEditor() {
   ) => {
     setRowError(null);
     setSavedId(null);
-    const res = await fetch(`/api/rules/${id}`, {
+    const res = await apiFetch(`/api/rules/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
@@ -100,7 +101,7 @@ export function CategorizationRulesEditor() {
 
   const deleteRule = async (id: number) => {
     setRowError(null);
-    const res = await fetch(`/api/rules/${id}`, { method: "DELETE" });
+    const res = await apiFetch(`/api/rules/${id}`, { method: "DELETE" });
     if (!res.ok) {
       setRowError("Could not delete rule.");
       return;
@@ -113,7 +114,7 @@ export function CategorizationRulesEditor() {
     setSavingDraft(true);
     setRowError(null);
     try {
-      const res = await fetch("/api/rules", {
+      const res = await apiFetch("/api/rules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft),

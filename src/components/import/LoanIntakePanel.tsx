@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { parseUsdToCents } from "@/lib/money";
 import type { LoanSnapshot } from "@/lib/loans";
+import { apiFetch } from "@/lib/api-fetch";
 
 type RecurringBill = {
   id: number;
@@ -54,7 +55,7 @@ export function LoanIntakePanel({ editingId }: { editingId?: number | null }) {
   const [error, setError] = useState<string | null>(null);
 
   const loadBills = useCallback(async () => {
-    const res = await fetch("/api/loans");
+    const res = await apiFetch("/api/loans");
     const data = await res.json();
     setBills(data.recurringBills ?? []);
     return data.loans as LoanSnapshot[];
@@ -117,7 +118,7 @@ export function LoanIntakePanel({ editingId }: { editingId?: number | null }) {
         notes: form.notes.trim() || null,
       };
 
-      const res = await fetch(
+      const res = await apiFetch(
         editingId ? `/api/loans/${editingId}` : "/api/loans",
         {
           method: editingId ? "PATCH" : "POST",

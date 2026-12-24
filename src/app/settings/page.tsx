@@ -30,6 +30,7 @@ import {
   TextInput,
 } from "@/components/ui";
 import { parseUsdToCents } from "@/lib/money";
+import { apiFetch } from "@/lib/api-fetch";
 
 type SettingsPayload = {
   dataInfo?: {
@@ -92,7 +93,7 @@ export default function SettingsPage() {
   const [backups, setBackups] = useState<BackupRow[]>([]);
 
   const refreshDataPanel = useCallback(async () => {
-    const res = await fetch("/api/data/backups");
+    const res = await apiFetch("/api/data/backups");
     if (!res.ok) return;
     const d = await res.json();
     setDataInfo(d.dataInfo ?? null);
@@ -103,7 +104,7 @@ export default function SettingsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/settings");
+      const res = await apiFetch("/api/settings");
       if (!res.ok) throw new Error("Could not load settings.");
       const d = (await res.json()) as SettingsPayload;
       setData({
@@ -138,7 +139,7 @@ export default function SettingsPage() {
     setSaved(false);
     setSaving(true);
     try {
-      const res = await fetch("/api/settings", {
+      const res = await apiFetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { formatUsd } from "@/lib/money";
 import type { LoanSnapshot } from "@/lib/loans";
+import { apiFetch } from "@/lib/api-fetch";
 
 const primaryLinkClassName =
   "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-ink bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-[36px]";
@@ -25,7 +26,7 @@ export default function LoansPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await fetch("/api/loans");
+      const res = await apiFetch("/api/loans");
       if (!res.ok) {
         throw new Error("Could not load loans.");
       }
@@ -120,7 +121,7 @@ export default function LoansPage() {
                 key={loan.id}
                 loan={loan}
                 onRefreshBalance={async () => {
-                  await fetch(`/api/loans/${loan.id}`, {
+                  await apiFetch(`/api/loans/${loan.id}`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
