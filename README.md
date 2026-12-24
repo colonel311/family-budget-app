@@ -1,21 +1,30 @@
-# Budget — Local-first household P&L & cash flow (v0.1)
+# Budget — Local-first household P&L & cash flow
 
-Open-source, local-first web app for sole earners who want a clear household **P&L, cash flow, and loans** picture — without manual receipt logging, bank logins, or envelope-budget guilt. It also helps spot silent overspending and unplanned spend.
+Open-source household money tracker for a clear **P&L, cash flow, and loans** picture. Import bank CSVs, review month-to-date actuals, and follow year-to-date cash — all on your machine.
 
-**Stack:** Next.js (App Router) · TypeScript · SQLite (Drizzle ORM) · Tailwind CSS · Recharts & d3-sankey
+**App pages:** MTD Actuals · YTD Cash & P&L · Transactions · Import · Loans · Settings
+
+**Stack:** Next.js 15 (App Router) · TypeScript · SQLite (Drizzle ORM, WAL mode) · Tailwind CSS · Recharts & d3-sankey
+
+## Highlights
+
+- **Local-first.** Next.js 15 + SQLite with Drizzle ORM and WAL mode. No bank logins, no cloud account.
+- **One-click data safety.** Save a SQLite backup, download `budget.db`, and restore from a guarded confirmation in Settings.
+- **Duplicate-safe CSV import.** Dry-run preview, source + transaction ID dedupe, and review signals for suspected same-file duplicates.
+- **Apple HIG–aligned UI.** Shared primitives and tokens from [`docs/design-spec.md`](docs/design-spec.md), with automated spacing-token enforcement via `npm run check:design`.
 
 ## Visual tour (seeded demo)
 
-Screenshots below use `npm run db:seed` sample data — your import will look similar once populated.
+Screenshots use `npm run db:seed` sample data at a 1280×800 desktop viewport.
 
 | | |
 |:---:|:---:|
-| **MTD Actuals** — month-to-date buckets, bills, sinking funds | **YTD Cash & P&L** — Sankey + cash trend |
-| ![MTD actuals home](docs/screenshots/mtd-leak-check.png) | ![YTD cash and P&L dashboard](docs/screenshots/ytd-sankey.png) |
-| **Transactions** — search, overrides, rules | **Import** — CSV, single row, loans |
-| ![Transactions workbench](docs/screenshots/transactions.png) | ![Import intake](docs/screenshots/import.png) |
-| **Loans** — balances & payoff math | **Settings** — backup / restore GUI |
-| ![Loans tracking](docs/screenshots/loans.png) | ![Settings backups panel](docs/screenshots/settings-backups.png) |
+| **MTD Actuals** — committed vs discretionary spend, projected cash, bills | **YTD Cash & P&L** — income-flow Sankey |
+| ![MTD Actuals dashboard with committed spend, discretionary spend, projected month-end cash, and checking cash flow](docs/screenshots/mtd-actuals.png) | ![YTD Cash and P&L Sankey showing income flowing to operating surplus, discretionary, committed, and one-off categories](docs/screenshots/ytd-sankey.png) |
+| **Transactions** — search, filters, and override-safe ledger rows | **Import** — CSV drop zone with collapsed advanced column mapping |
+| ![Transactions workbench with search, bucket filter, and seeded household ledger rows](docs/screenshots/transactions.png) | ![Import page with bulk CSV intake and collapsed custom column mapping](docs/screenshots/import.png) |
+| **Loans** — balances, interest, and payoff math | **Settings** — backup, download, and guarded restore |
+| ![Loans tracking page with remaining balance, monthly payment, and Family SUV payoff details](docs/screenshots/loans.png) | ![Settings data and backups panel with save, download, recent backup, and restore controls](docs/screenshots/settings-backups.png) |
 
 ## Quick start
 
@@ -43,23 +52,32 @@ npm run dev
 
 If the dev app shows `Cannot find module './NNN.js'`, stop the server, run `rm -rf .next`, then `npm run dev` again (stale webpack cache after big changes).
 
+### Verify
+
+```bash
+npm test                 # ledger invariants
+npm run check:design     # spacing-token scan across src/
+npm run build            # production build
+```
+
 Other commands:
 
 - **Settings → Your data & backups** — save, download, list, and restore (no terminal)
 - `npm run db:backup` — same as “Save backup now” from the command line
-- `npm test` — ledger invariants (master immutability, splits, accrual exclusions, reconciliation)
 - `npm run db:migrate` — apply schema to `./data/budget.db`
-- `npm run build` / `npm start` — production build
+- `npm start` — serve the production build
 
-## What v0.1 includes
+## What the app includes
 
-| In scope | Out of scope (v0.1) |
+| In scope | Out of scope |
 |----------|---------------------|
-| SQLite ledger + CSV import | Plaid / live banks |
+| SQLite ledger + duplicate-safe CSV import | Plaid / live banks |
 | Immutable master + override layer | Auth / multi-user |
 | Accrual spend **and** checking cash-flow lanes | Investments / net worth |
-| MTD actuals home + YTD cash, P&L, Sankey & trends | Bill pay / money movement |
-| Rules, splits, sinking funds, recurring bills | |
+| MTD Actuals + YTD cash, P&L, Sankey & trends | Bill pay / money movement |
+| Rules, splits, sinking funds, recurring bills, loans | |
+| Local backup, download, and guarded restore | |
+| Apple HIG UI with design-token checks | |
 
 ## Architecture
 
@@ -70,8 +88,8 @@ flowchart LR
   Rules[categorization_rules] --> Ledger
   Overrides[transaction_overrides] --> Ledger
   Splits[transaction_splits] --> Ledger
-  Ledger --> MTD[MTD actuals]
-  Ledger --> YTD[YTD cash and P&L]
+  Ledger --> MTD[MTD Actuals]
+  Ledger --> YTD[YTD Cash and P&L]
   Ledger --> Workbench[Transactions workbench]
 ```
 
@@ -87,22 +105,24 @@ flowchart LR
 - **`transaction_overrides`** — per-row bucket, `kind`, display name, `one_off`, notes, `excluded`.
 - **`transaction_splits`** — split one master row across buckets; amounts must sum to the master **to the cent**.
 - **`categorization_rules`** — merchant/keyword rules applied at read time; overrides win.
-- **`budget_settings`**, **`category_limits`**, **`recurring_bills`**, **`sinking_funds`** — targets and checklists.
+- **`budget_settings`**, **`category_limits`**, **`recurring_bills`**, **`sinking_funds`**, **`loans`** — targets, checklists, and payoff tracking.
 
 All dashboards and drill-downs call the same **`getEffectiveLedger()`** path in `src/lib/ledger.ts` so numbers tie out.
 
+SQLite opens in **WAL** mode (`journal_mode = WAL`) so reads can proceed while a backup is written.
+
 ### Health UX
 
-Binary **green / red** only — on pace vs. monthly limits (spend % vs. month elapsed), cash projection vs. target, bills hit or overdue, sinking-fund coverage.
+Binary **green / red** only — on pace vs. monthly limits (spend % vs. month elapsed), cash projection vs. target, bills hit or overdue, sinking-fund coverage. Status always includes a text label.
 
 ## App tour (seeded demo)
 
-1. **MTD Actuals** (`/`) — status summary, projected month-end net cash, variable bucket bars (click for transaction drawer), recurring bills, sinking funds, one-offs.
+1. **MTD Actuals** (`/`) — committed and discretionary month-to-date spend, projected month-end net cash, checking cash flow, suggested committed bills, discretionary bucket bars, recurring bills, and sinking funds.
 2. **YTD Cash & P&L** (`/ytd`) — Sankey (click category nodes for merchant breakdown), monthly checking cash trend vs. target.
 3. **Transactions** (`/transactions`) — search/filter, inline overrides, rules from merchant, reset to master (master values shown).
-4. **Import** (`/import`) — tabbed intake: **bulk** CSV (dry-run + commit), **single** manual transaction, **loans** setup form. Template: `public/sample-import-template.csv`.
+4. **Import** (`/import`) — tabbed intake: **bulk** CSV (dry-run + commit), **single** manual transaction, **loans** setup form. Advanced column mapping stays collapsed until you need it. Template: `public/sample-import-template.csv`.
 5. **Loans** (`/loans`) — tracking only: balances, interest to date/YTD, lifetime & payoff savings (setup lives under Import → Loans).
-6. **Settings** (`/settings`) — net cash target, variable limits, and **backup / restore** for `budget.db`.
+6. **Settings** (`/settings`) — net cash target, discretionary limits, committed-bill suggestions, and **backup / restore** for `budget.db`.
 
 When your real-world calendar is past the seeded data, APIs default **as-of** to the latest transaction date so the demo still populates.
 
@@ -164,10 +184,20 @@ Amounts are dollars; debits may be negative. `Transaction ID` is optional but re
 
 `npm test` verifies:
 
-1. Master rows unchanged after overrides / resets  
-2. Split sums must match master amounts  
-3. Transfers and CC payoffs excluded from accrual spend math  
-4. MTD bucket totals reconcile with the ledger  
+1. Master rows unchanged after overrides / resets
+2. Split sums must match master amounts
+3. Transfers and CC payoffs excluded from accrual spend math
+4. MTD bucket totals reconcile with the ledger
+5. Import date normalization, mapping validation, and duplicate preview
+
+`npm run check:design` scans every page and component in `src/` against the spacing scale in [`docs/design-spec.md`](docs/design-spec.md).
+
+## Roadmap
+
+- **v0.2** — Core features: Month Switcher, Editable Recurring Bills & Sinking Funds, Auto-Categorization Rules UI, Needs Attention Strip, Configurable Accounts. Hardening: H1 Import Safety shipped in PR #10; H2–H6 queued.
+- **v0.3** — Apple HIG UI Design System shipped in PRs #11–#14. Dynamic Discretionary Categories & Fixed-Category Guardrail queued.
+- **v0.4** — Optional Person / Cost Center Tagging (“Who Spent”) and Native macOS/iOS Apps (future).
+- **v0.5** — Universal Bank CSV Importer: auto-detected bank presets, visual column mapper, and guarded bulk paste (future).
 
 ## License
 
