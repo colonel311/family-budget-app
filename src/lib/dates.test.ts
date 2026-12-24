@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  addCalendarMonths,
+  compareYearMonth,
   DEFAULT_HOUSEHOLD_TIMEZONE,
   householdTimezone,
   isoDateInTimeZone,
@@ -53,5 +55,15 @@ describe("mtdEffectiveAsOf", () => {
     expect(monthElapsedFraction(juneStart, "2025-06-15")).toBeCloseTo(0.5, 2);
     const clamped = mtdEffectiveAsOf(2025, 6, "2025-12-24").paceAsOf;
     expect(monthElapsedFraction(juneStart, clamped)).toBe(1);
+  });
+});
+
+describe("calendar month arithmetic", () => {
+  it("adds and compares year-month pairs", () => {
+    expect(addCalendarMonths(2025, 12, 1)).toEqual({ year: 2026, month: 1 });
+    expect(addCalendarMonths(2025, 1, -1)).toEqual({ year: 2024, month: 12 });
+    expect(compareYearMonth({ year: 2025, month: 6 }, { year: 2025, month: 5 })).toBe(
+      1
+    );
   });
 });
