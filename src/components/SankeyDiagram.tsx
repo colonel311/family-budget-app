@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { sankey, sankeyLinkHorizontal } from "d3-sankey";
 import { formatUsd } from "@/lib/money";
+import { orderSankeyGraph } from "@/lib/sankey-order";
 import { EmptyState } from "@/components/ui";
 
 type NodeIn = { id: string; label: string; valueCents: number };
@@ -43,15 +44,16 @@ export function SankeyDiagram({
 
   const layout = useMemo(() => {
     if (nodes.length === 0) return null;
-    const nodeIndex = new Map(nodes.map((n, i) => [n.id, i]));
+    const ordered = orderSankeyGraph(nodes, links);
+    const nodeIndex = new Map(ordered.nodes.map((n, i) => [n.id, i]));
     type SankeyNodeDatum = { name: string };
     type SankeyLinkDatum = {
       source: number;
       target: number;
       value: number;
     };
-    const sn: SankeyNodeDatum[] = nodes.map((n) => ({ name: n.id }));
-    const sl: SankeyLinkDatum[] = links
+    const sn: SankeyNodeDatum[] = ordered.nodes.map((n) => ({ name: n.id }));
+    const sl: SankeyLinkDatum[] = ordered.links
       .filter((l) => l.valueCents > 0)
       .map((l) => ({
         source: nodeIndex.get(l.source) ?? 0,
@@ -62,6 +64,8 @@ export function SankeyDiagram({
     const sk = sankey<SankeyNodeDatum, SankeyLinkDatum>()
       .nodeWidth(12)
       .nodePadding(18)
+      .nodeSort(null)
+      .linkSort(null)
       .extent([
         [MARGIN.left, MARGIN.top],
         [CHART_WIDTH - MARGIN.right, CHART_HEIGHT - MARGIN.bottom],
