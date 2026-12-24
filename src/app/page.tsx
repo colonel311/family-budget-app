@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { HealthBadge } from "@/components/HealthBadge";
 import { ProgressRow } from "@/components/ProgressRow";
 import { Drawer } from "@/components/Drawer";
+import { MtdNeedsAttentionStrip } from "@/components/MtdNeedsAttentionStrip";
 import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
 import {
   Badge,
@@ -175,6 +176,8 @@ function MtdActualsPageInner() {
           subtitle={`As of ${snap.asOf}`}
           actions={headerActions}
         />
+
+        <MtdNeedsAttentionStrip items={snap.needsAttention} />
 
         <Card as="section" variant="page">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

@@ -17,6 +17,8 @@ Without this, UTC midnight advances the calendar after ~7 PM Eastern.
 - Ledger window ends at `min(asOf, last day of month)`.
 - Pace (% of month elapsed), variable-bucket health, and recurring-bill due/overdue status use that **in-month** date — not today's day-of-month when `asOf` falls in a later month.
 
+Recurring bills treat Saturday/Sunday due days as Monday, and utility bills get five extra grace days in Jan–Mar, Jun–Aug, and Nov–Dec. The MTD **Needs attention** strip lists uncategorized imports, bill price creep (>5% over expected), and missed bills after that grace window.
+
 `/api/mtd` accepts optional `year`, `month`, and `asOf` query params (month switcher builds on the same API).
 
 ## Sinking funds — calendar year only
