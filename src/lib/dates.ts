@@ -86,3 +86,21 @@ export function inYear(date: string, year: number): boolean {
 export function yearMonthKey(year: number, month: number): string {
   return `${year}-${month.toString().padStart(2, "0")}`;
 }
+
+export function compareYearMonth(
+  a: { year: number; month: number },
+  b: { year: number; month: number }
+): number {
+  if (a.year !== b.year) return a.year - b.year;
+  return a.month - b.month;
+}
+
+/** Move by calendar months (month is 1–12). */
+export function addCalendarMonths(
+  year: number,
+  month: number,
+  delta: number
+): { year: number; month: number } {
+  const d = new Date(year, month - 1 + delta, 1);
+  return { year: d.getFullYear(), month: d.getMonth() + 1 };
+}
