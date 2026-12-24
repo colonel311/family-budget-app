@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getDb } from "@/db/client";
+import { clearReferenceDateCache } from "@/lib/reference-date";
 import { masterTransactions } from "@/db/schema";
 
 export type CsvRow = Record<string, string>;
@@ -256,6 +257,7 @@ export function commitImport(mapped: MappedTransaction[]): {
     if (result.changes) inserted += 1;
     else skipped += 1;
   }
+  clearReferenceDateCache();
   return { inserted, skipped };
 }
 

@@ -5,6 +5,11 @@ import { todayIsoDate } from "@/lib/dates";
 
 let cachedMaxDate: string | null = null;
 
+/** Clear after import or restore so reference month picks up new transaction dates. */
+export function clearReferenceDateCache(): void {
+  cachedMaxDate = null;
+}
+
 export function getMaxTransactionDate(): string | null {
   if (cachedMaxDate) return cachedMaxDate;
   const db = getDb();
