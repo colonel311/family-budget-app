@@ -23,7 +23,7 @@ export function Nav() {
         </p>
         <Link
           href="/"
-          className="text-2xl font-semibold tracking-tight text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="inline-flex min-h-[44px] items-center text-2xl font-semibold tracking-tight text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:min-h-[36px]"
         >
           Budget
         </Link>

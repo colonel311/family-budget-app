@@ -41,7 +41,7 @@ All half-steps and off-scale values, including:
 - `space-[xy]-5`
 - Arbitrary `[...px]` spacing on padding, margin, gap, and space utilities (`p-[18px]`, `gap-[10px]`, …)
 
-`npm run check:design` enforces this list. PR 1 scans `src/components/ui` only; PR 2 adds the shell, dashboards, and dashboard components; later PRs expand the scan as remaining pages migrate.
+`npm run check:design` enforces this list across every page and component in `src/`.
 
 ### Standard assignments
 
@@ -158,4 +158,4 @@ Hairline `border` everywhere. Do not mix `ring-1` and `border` on the same contr
 - `Tabs` — keyboard-accessible tab list
 - `EmptyState`, `LoadingState`, `ErrorState`
 
-Page migrations (PRs 2–4) adopt these primitives without changing ledger behavior.
+Every page and component in `src/` uses these primitives. Ledger behavior stays unchanged.
