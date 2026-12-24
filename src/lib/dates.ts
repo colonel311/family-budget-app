@@ -1,5 +1,26 @@
-export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+/** Household calendar timezone (avoid UTC midnight rolling the date early ET). */
+export const DEFAULT_HOUSEHOLD_TIMEZONE = "America/Indiana/Indianapolis";
+
+export function householdTimezone(): string {
+  const fromEnv = process.env.BUDGET_TIMEZONE?.trim();
+  return fromEnv || DEFAULT_HOUSEHOLD_TIMEZONE;
+}
+
+/** ISO calendar date (YYYY-MM-DD) for an instant in the given IANA timezone. */
+export function isoDateInTimeZone(
+  date: Date,
+  timeZone: string = householdTimezone()
+): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function todayIsoDate(timeZone?: string): string {
+  return isoDateInTimeZone(new Date(), timeZone ?? householdTimezone());
 }
 
 export function parseIsoDate(date: string): Date {
@@ -9,6 +30,30 @@ export function parseIsoDate(date: string): Date {
 
 export function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
+}
+
+export function monthBounds(
+  year: number,
+  month: number
+): { start: string; end: string } {
+  const start = `${year}-${String(month).padStart(2, "0")}-01`;
+  const dim = daysInMonth(year, month);
+  const end = `${year}-${String(month).padStart(2, "0")}-${String(dim).padStart(2, "0")}`;
+  return { start, end };
+}
+
+/**
+ * Clamp an as-of date to the selected month so MTD pace, bill due status, and
+ * ledger windows are judged inside that month — not against today's calendar day.
+ */
+export function mtdEffectiveAsOf(
+  year: number,
+  month: number,
+  asOf: string
+): { ledgerEndDate: string; paceAsOf: string } {
+  const { end: monthEnd } = monthBounds(year, month);
+  const ledgerEndDate = asOf < monthEnd ? asOf : monthEnd;
+  return { ledgerEndDate, paceAsOf: ledgerEndDate };
 }
 
 export function monthElapsedFraction(

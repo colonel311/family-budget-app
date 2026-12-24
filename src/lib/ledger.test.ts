@@ -147,6 +147,31 @@ describe("ledger invariants", () => {
     }
   });
 
+  it("historical month MTD uses selected month-end, not today's day-of-month", async () => {
+    const { buildMtdSnapshot } = await import("./ledger");
+    const snap = buildMtdSnapshot(2025, 6, "2025-12-24");
+    expect(snap.asOf).toBe("2025-06-30");
+    expect(snap.variableBuckets[0]?.pctElapsed).toBe(100);
+    const internet = snap.recurringBills.find((b) => b.bucket === "Internet");
+    expect(internet?.status).toBe("paid");
+    const duke = snap.recurringBills.find((b) => b.bucket === "Utilities");
+    expect(duke?.status).toBe("paid");
+  });
+
+  it("recurring bill paid detection ignores unrelated bucket spend", async () => {
+    const { recurringBillPaidCents, getEffectiveLedger } = await import(
+      "./ledger"
+    );
+    const lines = getEffectiveLedger({
+      startDate: "2025-06-01",
+      endDate: "2025-06-30",
+    });
+    const internetPaid = recurringBillPaidCents(lines, "Internet", 8999);
+    expect(internetPaid).toBe(8999);
+    const groceriesNoise = recurringBillPaidCents(lines, "Groceries", 8999);
+    expect(groceriesNoise).toBe(0);
+  });
+
   it("reconciles MTD dashboard buckets with ledger", async () => {
     const { buildMtdSnapshot, reconcileTotals, getEffectiveLedger, bucketSpendCents } =
       await import("./ledger");
