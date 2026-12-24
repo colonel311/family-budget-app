@@ -24,6 +24,7 @@ import {
 } from "@/components/ui";
 import { formatUsd } from "@/lib/money";
 import type { YtdSnapshot } from "@/lib/ledger";
+import { apiFetch } from "@/lib/api-fetch";
 
 const MONTHS = [
   "Jan",
@@ -67,7 +68,7 @@ export default function YtdPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/ytd");
+      const res = await apiFetch("/api/ytd");
       if (!res.ok) {
         throw new Error("Could not load year-to-date cash and P&L.");
       }
@@ -91,7 +92,7 @@ export default function YtdPage() {
   const onNodeClick = async (nodeId: string) => {
     if (!nodeId.startsWith("bucket:")) return;
     const b = nodeId.replace("bucket:", "");
-    const res = await fetch(`/api/merchants?bucket=${encodeURIComponent(b)}`);
+    const res = await apiFetch(`/api/merchants?bucket=${encodeURIComponent(b)}`);
     if (res.ok) {
       setMerchantDrawer(await res.json());
     }

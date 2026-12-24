@@ -9,6 +9,7 @@ import {
   TextInput,
 } from "@/components/ui";
 import type { TransactionKind } from "@/db/schema";
+import { apiFetch } from "@/lib/api-fetch";
 
 const KINDS: TransactionKind[] = [
   "expense",
@@ -41,7 +42,7 @@ export function SingleTransactionPanel() {
     e.preventDefault();
     setError(null);
     setSavedId(null);
-    const res = await fetch("/api/import/single", {
+    const res = await apiFetch("/api/import/single", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

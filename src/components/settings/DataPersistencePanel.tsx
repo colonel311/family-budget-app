@@ -10,6 +10,8 @@ import {
   LoadingState,
   StatusBanner,
 } from "@/components/ui";
+import { apiFetch } from "@/lib/api-fetch";
+import { isDemoMode } from "@/lib/demo-mode";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -72,7 +74,7 @@ export function DataPersistencePanel({
   const runBackup = useCallback(async () => {
     setBusy("backup");
     try {
-      const res = await fetch("/api/data/backup", { method: "POST" });
+      const res = await apiFetch("/api/data/backup", { method: "POST" });
       const body = await res.json();
       if (!res.ok) {
         flash("err", body.error ?? "Backup failed");
@@ -118,7 +120,7 @@ export function DataPersistencePanel({
     try {
       const form = new FormData();
       form.append("file", pendingFile);
-      const res = await fetch("/api/data/restore", { method: "POST", body: form });
+      const res = await apiFetch("/api/data/restore", { method: "POST", body: form });
       const body = await res.json();
       if (!res.ok) {
         flash("err", body.error ?? "Restore failed");
@@ -137,6 +139,21 @@ export function DataPersistencePanel({
       setBusy(null);
     }
   };
+
+  if (isDemoMode()) {
+    return (
+      <Card as="section" variant="page">
+        <h2 className="text-lg font-semibold text-ink">Your data &amp; backups</h2>
+        <div className="mt-4">
+          <StatusBanner variant="info" title="Demo mode">
+            SQLite file backup, download, and restore need the local app. This
+            interactive demo keeps sample data in your browser. Use Reset demo
+            data at the top of the page to start over.
+          </StatusBanner>
+        </div>
+      </Card>
+    );
+  }
 
   if (!dataInfo) {
     return (

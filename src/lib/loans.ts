@@ -9,6 +9,7 @@ import {
   remainingIfContinue,
 } from "@/lib/amortization";
 import { referenceAsOfDate } from "@/lib/reference-date";
+import type { LoanSnapshot as ComputedLoanSnapshot } from "@/lib/loans-compute";
 
 export type LoanInput = {
   name: string;
@@ -152,32 +153,7 @@ export function loanPaymentsFromLedger(
     .map((l) => ({ date: l.date, amountCents: l.amountUsdCents }));
 }
 
-export type LoanSnapshot = {
-  id: number;
-  name: string;
-  lender: string | null;
-  originalPrincipalCents: number;
-  paymentBucket: string;
-  recurringBillId: number | null;
-  recurringBillName: string | null;
-  currentBalanceCents: number;
-  monthlyPaymentCents: number;
-  annualRateBps: number;
-  originationDate: string;
-  termMonths: number;
-  interestPaidPriorCents: number;
-  interestFromLedgerCents: number;
-  interestPaidToDateCents: number;
-  interestPaidYtdCents: number;
-  lifetimeInterestCents: number;
-  remainingInterestIfContinueCents: number;
-  interestSavingsPayoffTodayCents: number;
-  projectedPayoffDate: string | null;
-  paymentsMatched: number;
-  modeledEndingBalanceCents: number;
-  balanceDriftCents: number;
-  notes: string | null;
-};
+export type LoanSnapshot = ComputedLoanSnapshot;
 
 export function buildLoanSnapshot(
   loan: LoanRow,

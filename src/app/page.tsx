@@ -25,6 +25,7 @@ import {
   shiftMtdMonth,
 } from "@/lib/mtd-navigation";
 import type { EffectiveLine } from "@/lib/ledger";
+import { apiFetch } from "@/lib/api-fetch";
 
 function MtdActualsPageInner() {
   const router = useRouter();
@@ -75,7 +76,7 @@ function MtdActualsPageInner() {
       const query = urlMonth
         ? buildMtdSearchParams(urlMonth.year, urlMonth.month).toString()
         : "";
-      const res = await fetch(query ? `/api/mtd?${query}` : "/api/mtd");
+      const res = await apiFetch(query ? `/api/mtd?${query}` : "/api/mtd");
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
           error?: string;
@@ -104,7 +105,7 @@ function MtdActualsPageInner() {
   const openBucket = async (bucket: string) => {
     if (!snap) return;
     const start = `${snap.year}-${String(snap.month).padStart(2, "0")}-01`;
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`
     );
     const data = await res.json();

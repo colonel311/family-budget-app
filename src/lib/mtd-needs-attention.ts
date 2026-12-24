@@ -1,5 +1,5 @@
-import type { EffectiveLine } from "@/lib/ledger";
-import { recurringBillPaidCents } from "@/lib/ledger";
+import type { EffectiveLine } from "@/lib/ledger-compute";
+import { recurringBillPaidCents } from "@/lib/ledger-compute";
 import {
   BILL_PRICE_CREEP_THRESHOLD,
   UTILITY_SEASONAL_GRACE_DAYS,

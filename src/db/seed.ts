@@ -1,55 +1,9 @@
 import { execSync } from "node:child_process";
 import { getDbPath, getSqlite } from "./client";
-import { seedCommitmentDemoBuckets } from "./seed-commitment-demo";
-import { deterministicId } from "@/lib/import-csv";
+import { buildDemoSeedTables } from "@/lib/demo/seed-tables";
 
 function runMigrate() {
   execSync("npx tsx src/db/migrate.ts", { stdio: "inherit" });
-}
-
-type SeedTxn = {
-  date: string;
-  account: string;
-  merchant: string;
-  description: string;
-  amountCents: number;
-  sourceId: string;
-};
-
-const SOURCE = "seed";
-
-function insertMaster(
-  sqlite: ReturnType<typeof getSqlite>,
-  txn: SeedTxn,
-  importedAt: string
-) {
-  const sourceId = txn.sourceId;
-  const id = deterministicId(SOURCE, sourceId);
-  sqlite
-    .prepare(
-      `INSERT OR IGNORE INTO master_transactions
-      (id, date, account, merchant_raw, description_raw, amount_usd_cents, source, source_id, imported_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      id,
-      txn.date,
-      txn.account,
-      txn.merchant,
-      txn.description,
-      txn.amountCents,
-      SOURCE,
-      sourceId,
-      importedAt
-    );
-}
-
-function pad(n: number): string {
-  return n.toString().padStart(2, "0");
-}
-
-function dateStr(y: number, m: number, d: number): string {
-  return `${y}-${pad(m)}-${pad(d)}`;
 }
 
 function main() {
@@ -69,155 +23,65 @@ function main() {
   sqlite.exec("DELETE FROM classification_dismissals");
 
   const importedAt = new Date().toISOString();
-  const year = 2025;
-  let serial = 0;
+  const tables = buildDemoSeedTables(importedAt);
 
-  const txns: SeedTxn[] = [];
-
-  const add = (
-    y: number,
-    m: number,
-    d: number,
-    account: string,
-    merchant: string,
-    description: string,
-    amountCents: number
-  ) => {
-    serial += 1;
-    txns.push({
-      date: dateStr(y, m, d),
-      account,
-      merchant,
-      description,
-      amountCents,
-      sourceId: `seed-${serial}`,
-    });
-  };
-
-  for (let m = 1; m <= 12; m++) {
-    add(year, m, 1, "Chase Checking", "ACME CORP PAYROLL", "Direct deposit", 485000);
-    add(year, m, 5, "Chase Sapphire", "COSTCO WHOLESALE", "Groceries", -14500 - m * 20);
-    add(year, m, 7, "Chase Sapphire", "WHOLE FOODS", "Groceries", -8200 - (m % 3) * 150);
-    add(year, m, 9, "Chase Sapphire", "TRADER JOES", "Groceries", -6400);
-    add(year, m, 12, "Chase Sapphire", "SHELL OIL", "Gas", -5200 - m * 30);
-    add(year, m, 15, "Chase Sapphire", "CHEVRON", "Gas", -4800);
-    add(year, m, 4, "Chase Sapphire", "AMAZON MKTPLACE", "Household", -3500 - m * 45);
-    add(year, m, 18, "Chase Sapphire", "TARGET", "Household", -4200);
-    add(year, m, 22, "Chase Sapphire", "STARBUCKS", "Dining", -680);
-    add(year, m, 8, "Chase Sapphire", "CHIPOTLE", "Dining", -4200);
-    add(year, m, 16, "Chase Sapphire", "LOCAL BISTRO", "Dining", -7800);
-    add(year, m, 3, "Chase Checking", "CHASE AUTO PAY", "Credit card payment", -21000 - m * 200);
-    add(year, m, 10, "Chase Checking", "COMCAST", "Internet", -8999);
-    add(year, m, 12, "Chase Checking", "DUKE ENERGY", "Electric", -13500 - (m % 4) * 300);
-    add(year, m, 2, "Chase Checking", "STATE FARM", "Auto insurance", -14200);
-    add(year, m, 15, "Chase Checking", "ALLY AUTO PAY", "Auto loan payment", -38666);
-    add(year, m, 20, "Ally Savings", "ALLY BANK TRANSFER", "To savings", -50000);
-    add(year, m, 20, "Chase Checking", "ALLY BANK TRANSFER", "From checking", -50000);
-    if (m === 3) {
-      add(year, m, 25, "Chase Sapphire", "PEDS URGENT CARE", "Medical one-off", -42500);
-    }
-    if (m === 6) {
-      add(year, m, 14, "Chase Sapphire", "HOME DEPOT", "AC repair", -68000);
-    }
-    if (m === 9) {
-      add(year, m, 6, "Chase Checking", "BONUS PAYROLL", "Quarterly bonus", 250000);
-    }
-    for (const demo of seedCommitmentDemoBuckets) {
-      add(
-        year,
-        m,
-        demo.dayOfMonth,
-        demo.account,
-        demo.merchant,
-        demo.description,
-        demo.amountCents
-      );
-    }
+  const insertMaster = sqlite.prepare(
+    `INSERT OR IGNORE INTO master_transactions
+      (id, date, account, merchant_raw, description_raw, amount_usd_cents, source, source_id, imported_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  for (const row of tables.masters) {
+    insertMaster.run(
+      row.id,
+      row.date,
+      row.account,
+      row.merchantRaw,
+      row.descriptionRaw,
+      row.amountUsdCents,
+      row.source,
+      row.sourceId,
+      row.importedAt
+    );
   }
-
-  for (const t of txns) {
-    insertMaster(sqlite, t, importedAt);
-  }
-
-  const rules = [
-    ["costco", "Groceries", "expense"],
-    ["whole foods", "Groceries", "expense"],
-    ["trader joe", "Groceries", "expense"],
-    ["shell", "Gas", "expense"],
-    ["chevron", "Gas", "expense"],
-    ["amazon", "Household", "expense"],
-    ["target", "Household", "expense"],
-    ["starbucks", "Dining Out", "expense"],
-    ["chipotle", "Dining Out", "expense"],
-    ["bistro", "Dining Out", "expense"],
-    ["comcast", "Internet", "expense"],
-    ["duke energy", "Utilities", "expense"],
-    ["state farm", "Auto Insurance", "expense"],
-    ["payroll", "Income", "income"],
-    ["bonus payroll", "Income", "income"],
-    ["auto pay", "Credit Card Payoff", "cc_payment"],
-    ["ally bank transfer", "Internal Transfer", "transfer"],
-    ["ally auto", "Auto Loan", "expense"],
-    ["peds urgent", "Medical", "expense"],
-    ["home depot", "Home Maintenance", "expense"],
-    ...seedCommitmentDemoBuckets.map(
-      (d) => [d.rulePattern, d.bucket, "expense"] as const
-    ),
-  ] as const;
 
   const insertRule = sqlite.prepare(
     `INSERT INTO categorization_rules (pattern, match_field, bucket, kind, priority)
-     VALUES (?, 'merchant', ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?)`
   );
-  rules.forEach(([pattern, bucket, kind], i) => {
-    insertRule.run(pattern, bucket, kind, 50 + i);
-  });
+  for (const rule of tables.rules) {
+    insertRule.run(
+      rule.pattern,
+      rule.matchField,
+      rule.bucket,
+      rule.kind,
+      rule.priority
+    );
+  }
 
   sqlite
     .prepare(
-      `INSERT INTO budget_settings (id, monthly_net_cash_target_cents) VALUES (1, ?)`
+      `INSERT INTO budget_settings (id, monthly_net_cash_target_cents) VALUES (?, ?)`
     )
-    .run(50000);
+    .run(tables.settings!.id, tables.settings!.monthlyNetCashTargetCents);
 
-  const limits = [
-    ["Groceries", 90000, "variable"],
-    ["Gas", 35000, "variable"],
-    ["Household", 45000, "variable"],
-    ["Dining Out", 35000, "variable"],
-    ["Internet", 8999, "fixed"],
-    ["Utilities", 15000, "fixed"],
-    ["Auto Insurance", 14200, "fixed"],
-    ["Auto Loan", 38666, "fixed"],
-    ...seedCommitmentDemoBuckets.map(
-      (d) => [d.bucket, d.monthlyLimitCents, "fixed"] as const
-    ),
-  ] as const;
   const insertLimit = sqlite.prepare(
     `INSERT INTO category_limits (bucket, monthly_limit_cents, spend_class) VALUES (?, ?, ?)`
   );
-  for (const [bucket, cents, spendClass] of limits) {
-    insertLimit.run(bucket, cents, spendClass);
+  for (const row of tables.categoryLimits) {
+    insertLimit.run(row.bucket, row.monthlyLimitCents, row.spendClass);
   }
 
-  const bills = [
-    ["Internet (Comcast)", "Internet", 8999, 10],
-    ["Electric (Duke)", "Utilities", 14000, 12],
-    ["Auto insurance", "Auto Insurance", 14200, 2],
-  ];
   const insertBill = sqlite.prepare(
     `INSERT INTO recurring_bills (name, bucket, expected_amount_cents, expected_day_of_month) VALUES (?, ?, ?, ?)`
   );
-  for (const row of bills) {
-    insertBill.run(...row);
+  for (const bill of tables.recurringBills) {
+    insertBill.run(
+      bill.name,
+      bill.bucket,
+      bill.expectedAmountCents,
+      bill.expectedDayOfMonth
+    );
   }
-
-  const autoBill = insertBill.run(
-    "Auto loan (Ally)",
-    "Auto Loan",
-    38666,
-    15
-  );
-  const autoBillId = Number(autoBill.lastInsertRowid);
 
   const insertLoan = sqlite.prepare(
     `INSERT INTO loans (
@@ -227,51 +91,48 @@ function main() {
       created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  insertLoan.run(
-    "Family SUV",
-    "Ally Financial",
-    2245000,
-    1875000,
-    599,
-    38666,
-    60,
-    "2023-06-15",
-    412000,
-    "Auto Loan",
-    autoBillId,
-    "Seeded example — balances are illustrative.",
-    importedAt,
-    importedAt
-  );
+  for (const loan of tables.loans) {
+    insertLoan.run(
+      loan.name,
+      loan.lender,
+      loan.originalPrincipalCents,
+      loan.currentBalanceCents,
+      loan.annualRateBps,
+      loan.monthlyPaymentCents,
+      loan.termMonths,
+      loan.originationDate,
+      loan.interestPaidPriorCents,
+      loan.paymentBucket,
+      loan.recurringBillId,
+      loan.notes,
+      loan.createdAt,
+      loan.updatedAt
+    );
+  }
 
-  const funds = [
-    ["Home maintenance reserve", "Home Maintenance", 20000],
-    ["Auto insurance sinking", "Auto Insurance", 14200],
-  ];
   const insertFund = sqlite.prepare(
     `INSERT INTO sinking_funds (name, bucket, monthly_reserve_cents) VALUES (?, ?, ?)`
   );
-  for (const row of funds) {
-    insertFund.run(...row);
+  for (const fund of tables.sinkingFunds) {
+    insertFund.run(fund.name, fund.bucket, fund.monthlyReserveCents);
   }
 
-  sqlite
-    .prepare(
-      `INSERT INTO transaction_overrides (master_transaction_id, bucket, kind, one_off, excluded, updated_at)
-       SELECT id, 'Medical', 'expense', 1, 0, ?
-       FROM master_transactions WHERE merchant_raw LIKE '%PEDS URGENT%'`
-    )
-    .run(importedAt);
+  const insertOverride = sqlite.prepare(
+    `INSERT INTO transaction_overrides (master_transaction_id, bucket, kind, one_off, excluded, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  );
+  for (const ov of tables.overrides) {
+    insertOverride.run(
+      ov.masterTransactionId,
+      ov.bucket,
+      ov.kind,
+      ov.oneOff ? 1 : 0,
+      ov.excluded ? 1 : 0,
+      ov.updatedAt
+    );
+  }
 
-  sqlite
-    .prepare(
-      `INSERT INTO transaction_overrides (master_transaction_id, bucket, kind, one_off, excluded, updated_at)
-       SELECT id, 'Home Maintenance', 'expense', 1, 0, ?
-       FROM master_transactions WHERE merchant_raw LIKE '%HOME DEPOT%' AND amount_usd_cents < -50000`
-    )
-    .run(importedAt);
-
-  console.log(`Seeded ${txns.length} transactions into ${dbPath}`);
+  console.log(`Seeded ${tables.masters.length} transactions into ${dbPath}`);
 }
 
 main();

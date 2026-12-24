@@ -1,0 +1,30 @@
+import { getDb } from "@/db/client";
+import {
+  budgetSettings,
+  categorizationRules,
+  categoryLimits,
+  classificationDismissals,
+  loans,
+  masterTransactions,
+  recurringBills,
+  sinkingFunds,
+  transactionOverrides,
+  transactionSplits,
+} from "@/db/schema";
+import type { BudgetTables } from "@/lib/budget-tables";
+
+export function loadBudgetTablesFromSqlite(): BudgetTables {
+  const db = getDb();
+  return {
+    masters: db.select().from(masterTransactions).all(),
+    overrides: db.select().from(transactionOverrides).all(),
+    splits: db.select().from(transactionSplits).all(),
+    rules: db.select().from(categorizationRules).all(),
+    settings: db.select().from(budgetSettings).get() ?? null,
+    categoryLimits: db.select().from(categoryLimits).all(),
+    recurringBills: db.select().from(recurringBills).all(),
+    sinkingFunds: db.select().from(sinkingFunds).all(),
+    loans: db.select().from(loans).all(),
+    dismissals: db.select().from(classificationDismissals).all(),
+  };
+}

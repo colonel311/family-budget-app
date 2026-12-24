@@ -19,6 +19,7 @@ import {
 import { formatUsd } from "@/lib/money";
 import type { EffectiveLine } from "@/lib/ledger";
 import type { TransactionKind } from "@/db/schema";
+import { apiFetch } from "@/lib/api-fetch";
 
 const KINDS: TransactionKind[] = [
   "expense",
@@ -81,7 +82,7 @@ function TransactionsPageInner() {
       if (uncategorizedOnly) params.set("uncategorizedOnly", "1");
       if (overriddenOnly) params.set("overriddenOnly", "1");
       if (oneOffOnly) params.set("oneOffOnly", "1");
-      const res = await fetch(`/api/transactions?${params}`);
+      const res = await apiFetch(`/api/transactions?${params}`);
       if (!res.ok) {
         throw new Error("Could not load transactions.");
       }
@@ -112,7 +113,7 @@ function TransactionsPageInner() {
   const selectRow = async (row: EffectiveLine) => {
     setSelected(row);
     setRuleMessage(null);
-    const res = await fetch(`/api/transactions/${row.masterId}`);
+    const res = await apiFetch(`/api/transactions/${row.masterId}`);
     if (res.ok) {
       const data = await res.json();
       setMaster(data.master);
@@ -124,7 +125,7 @@ function TransactionsPageInner() {
 
   const patch = async (updates: Record<string, unknown>) => {
     if (!selected) return;
-    await fetch(`/api/transactions/${selected.masterId}`, {
+    await apiFetch(`/api/transactions/${selected.masterId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -135,7 +136,7 @@ function TransactionsPageInner() {
 
   const resetMaster = async () => {
     if (!selected) return;
-    await fetch(`/api/transactions/${selected.masterId}`, { method: "DELETE" });
+    await apiFetch(`/api/transactions/${selected.masterId}`, { method: "DELETE" });
     setSelected(null);
     setMaster(null);
     load();
@@ -146,7 +147,7 @@ function TransactionsPageInner() {
     setRuleSaving(true);
     setRuleMessage(null);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/transactions/${selected.masterId}/rule`,
         {
           method: "POST",
