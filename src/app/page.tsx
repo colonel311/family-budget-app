@@ -5,36 +5,81 @@ import { HealthBadge } from "@/components/HealthBadge";
 import { ProgressRow } from "@/components/ProgressRow";
 import { Drawer } from "@/components/Drawer";
 import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  StatTile,
+} from "@/components/ui";
 import { formatUsd } from "@/lib/money";
 import type { EffectiveLine, MtdSnapshot } from "@/lib/ledger";
 
 export default function HomePage() {
   const [snap, setSnap] = useState<MtdSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [drawerBucket, setDrawerBucket] = useState<string | null>(null);
   const [drawerLines, setDrawerLines] = useState<EffectiveLine[]>([]);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/mtd");
-    setSnap(await res.json());
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/mtd");
+      if (!res.ok) {
+        throw new Error("Could not load month-to-date actuals.");
+      }
+      setSnap(await res.json());
+    } catch (err) {
+      setSnap(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load month-to-date actuals.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const openBucket = async (bucket: string) => {
     if (!snap) return;
     const start = `${snap.year}-${String(snap.month).padStart(2, "0")}-01`;
     const res = await fetch(
-      `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`
+      `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`,
     );
     const data = await res.json();
     setDrawerLines(data.transactions);
     setDrawerBucket(bucket);
   };
 
-  if (!snap) {
-    return <p className="text-ink-muted">Loading month-to-date view…</p>;
+  if (loading) {
+    return (
+      <div className="space-y-8">
+        <PageHeader title="Month-to-date actuals" />
+        <LoadingState label="Loading month-to-date view…" />
+      </div>
+    );
+  }
+
+  if (error || !snap) {
+    return (
+      <div className="space-y-8">
+        <PageHeader title="Month-to-date actuals" />
+        <ErrorState
+          title="Could not load month-to-date actuals"
+          message={error ?? "The month-to-date snapshot was unavailable."}
+          onRetry={() => void load()}
+        />
+      </div>
+    );
   }
 
   const totalDrawer = drawerLines
@@ -42,175 +87,226 @@ export default function HomePage() {
     .reduce((a, l) => a + Math.abs(l.amountUsdCents), 0);
 
   return (
-    <div className="space-y-8">
-      <section className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-sm text-ink-muted">
-              {snap.year} · Month {snap.month} · as of {snap.asOf}
-            </p>
-            <h2 className="mt-1 text-xl font-semibold">Month-to-date actuals</h2>
-          </div>
-          <HealthBadge
-            health={snap.overallHealth}
-            label={snap.overallHealth === "green" ? "Looks steady" : "Something to review"}
-          />
-        </div>
-
-        <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
-            <span className="block text-xs uppercase tracking-wide">Committed MTD</span>
-            <span className="mt-1 block text-2xl font-semibold text-ink">
-              {formatUsd(-snap.fixedSpendMtdCents)}
-            </span>
-            <span className="mt-1 block text-xs">
-              Must-fund costs (bills, loans, contractual)
-            </span>
-          </p>
-          <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
-            <span className="block text-xs uppercase tracking-wide">Discretionary MTD</span>
-            <span className="mt-1 block text-2xl font-semibold text-ink">
-              {formatUsd(-snap.variableSpendMtdCents)}
-            </span>
-            <span className="mt-1 block text-xs">
-              Spend you can influence week to week
-            </span>
-          </p>
-          <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
-            <span className="block text-xs uppercase tracking-wide">Projected month-end net cash</span>
-            <span className="mt-1 block text-2xl font-semibold text-ink">
-              {formatUsd(snap.projectedMonthEndCashCents)}
-            </span>
-            Target {formatUsd(snap.monthlyNetCashTargetCents)} / mo
-            <span className="mt-2 block">
-              <HealthBadge health={snap.cashHealth} />
-            </span>
-          </p>
-          <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
-            <span className="block text-xs uppercase tracking-wide">Checking cash flow MTD</span>
-            <span className="mt-1 block text-2xl font-semibold text-ink">
-              {formatUsd(snap.mtdCashFlowCents)}
-            </span>
-            Accrual spend uses card & purchase timing; this lane tracks cash in and out of checking.
-          </p>
-        </div>
-      </section>
-
-      <SuggestedFixedExpensesPanel minConfidence={0.55} compact />
-
-      <section>
-        <h3 className="mb-3 text-lg font-semibold">Discretionary spend buckets</h3>
-        <p className="mb-3 text-sm text-ink-muted">
-          Variable limits — not committed obligations.
-        </p>
-        <div className="grid gap-3">
-          {snap.variableBuckets.map((b) => (
-            <ProgressRow
-              key={b.bucket}
-              label={b.bucket}
-              spentCents={b.spentCents}
-              limitCents={b.limitCents}
-              pctUsed={b.pctUsed}
-              pctElapsed={b.pctElapsed}
-              health={b.health}
-              onClick={() => openBucket(b.bucket)}
+    <>
+      <div className="space-y-8">
+        <PageHeader
+          title="Month-to-date actuals"
+          subtitle={`${snap.year} · Month ${snap.month} · as of ${snap.asOf}`}
+          actions={
+            <HealthBadge
+              health={snap.overallHealth}
+              label={
+                snap.overallHealth === "green"
+                  ? "Looks steady"
+                  : "Something to review"
+              }
             />
-          ))}
-        </div>
-      </section>
+          }
+        />
 
-      <section className="grid gap-6 md:grid-cols-2">
-        <div>
-          <h3 className="mb-3 text-lg font-semibold">Recurring bills</h3>
-          <ul className="space-y-2">
-            {snap.recurringBills.map((bill) => (
-              <li
-                key={bill.id}
-                className="flex items-center justify-between rounded-xl bg-white px-4 py-3 ring-1 ring-slate-200"
-              >
-                <div>
-                  <p className="font-medium">{bill.name}</p>
-                  <p className="text-sm text-ink-muted">
-                    Due ~day {bill.expectedDayOfMonth} · {formatUsd(bill.expectedAmountCents)}
-                  </p>
-                </div>
-                <HealthBadge
-                  health={bill.status === "overdue" ? "red" : "green"}
-                  label={
-                    bill.status === "paid"
-                      ? "Paid"
-                      : bill.status === "overdue"
-                        ? "Overdue"
-                        : "Pending"
-                  }
+        <Card as="section" variant="page">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <Card variant="compact" className="bg-surface">
+              <StatTile
+                label="Committed MTD"
+                value={formatUsd(-snap.fixedSpendMtdCents)}
+                helper="Must-fund costs (bills, loans, contractual)"
+              />
+            </Card>
+            <Card variant="compact" className="bg-surface">
+              <StatTile
+                label="Discretionary MTD"
+                value={formatUsd(-snap.variableSpendMtdCents)}
+                helper="Spend you can influence week to week"
+              />
+            </Card>
+            <Card variant="compact" className="bg-surface">
+              <StatTile
+                label="Projected month-end net cash"
+                value={formatUsd(snap.projectedMonthEndCashCents)}
+                helper={
+                  <span className="tabular-nums">
+                    Target {formatUsd(snap.monthlyNetCashTargetCents)} / mo
+                  </span>
+                }
+                delta={<HealthBadge health={snap.cashHealth} />}
+              />
+            </Card>
+            <Card variant="compact" className="bg-surface">
+              <StatTile
+                label="Checking cash flow MTD"
+                value={formatUsd(snap.mtdCashFlowCents)}
+                helper="Accrual spend uses card & purchase timing; this lane tracks cash in and out of checking."
+              />
+            </Card>
+          </div>
+        </Card>
+
+        <SuggestedFixedExpensesPanel minConfidence={0.55} compact />
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">
+              Discretionary spend buckets
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Variable limits — not committed obligations.
+            </p>
+          </div>
+          {snap.variableBuckets.length === 0 ? (
+            <EmptyState
+              title="No discretionary buckets"
+              description="Variable spend limits will show up here once they are configured."
+            />
+          ) : (
+            <div className="grid gap-4">
+              {snap.variableBuckets.map((b) => (
+                <ProgressRow
+                  key={b.bucket}
+                  label={b.bucket}
+                  spentCents={b.spentCents}
+                  limitCents={b.limitCents}
+                  pctUsed={b.pctUsed}
+                  pctElapsed={b.pctElapsed}
+                  health={b.health}
+                  onClick={() => openBucket(b.bucket)}
                 />
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-3 text-lg font-semibold">Sinking funds</h3>
-          <ul className="space-y-2">
-            {snap.sinkingFunds.map((fund) => (
-              <li
-                key={fund.id}
-                className="rounded-xl bg-white px-4 py-3 ring-1 ring-slate-200"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-medium">{fund.name}</p>
-                  <HealthBadge health={fund.health} />
-                </div>
-                <p className="text-sm text-ink-muted">
-                  Reserved YTD {formatUsd(fund.reservedYtdCents)} · Cash paid MTD{" "}
-                  {formatUsd(fund.cashPaidMtdCents)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {snap.oneOffs.length > 0 && (
-        <section>
-          <h3 className="mb-3 text-lg font-semibold">One-offs this month</h3>
-          <ul className="divide-y divide-slate-100 rounded-xl bg-white ring-1 ring-slate-200">
-            {snap.oneOffs.map((l) => (
-              <li key={l.masterId} className="flex justify-between px-4 py-3 text-sm">
-                <span>
-                  {l.date} · {l.merchantDisplay} ({l.bucket})
-                </span>
-                <span className="font-medium">{formatUsd(l.amountUsdCents)}</span>
-              </li>
-            ))}
-          </ul>
+              ))}
+            </div>
+          )}
         </section>
-      )}
+
+        <section className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold">Recurring bills</h2>
+            {snap.recurringBills.length === 0 ? (
+              <EmptyState
+                title="No recurring bills"
+                description="Linked bills will appear here with due dates and paid status."
+              />
+            ) : (
+              <ul className="space-y-2">
+                {snap.recurringBills.map((bill) => (
+                  <li key={bill.id}>
+                    <Card
+                      variant="compact"
+                      className="flex items-center justify-between gap-4"
+                    >
+                      <div>
+                        <p className="font-medium">{bill.name}</p>
+                        <p className="text-sm tabular-nums text-ink-muted">
+                          Due ~day {bill.expectedDayOfMonth} ·{" "}
+                          {formatUsd(bill.expectedAmountCents)}
+                        </p>
+                      </div>
+                      <HealthBadge
+                        health={bill.status === "overdue" ? "red" : "green"}
+                        label={
+                          bill.status === "paid"
+                            ? "Paid"
+                            : bill.status === "overdue"
+                              ? "Overdue"
+                              : "Pending"
+                        }
+                      />
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold">Sinking funds</h2>
+            {snap.sinkingFunds.length === 0 ? (
+              <EmptyState
+                title="No sinking funds"
+                description="Reserve funds will appear here with year-to-date coverage."
+              />
+            ) : (
+              <ul className="space-y-2">
+                {snap.sinkingFunds.map((fund) => (
+                  <li key={fund.id}>
+                    <Card variant="compact">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium">{fund.name}</p>
+                        <HealthBadge health={fund.health} />
+                      </div>
+                      <p className="text-sm tabular-nums text-ink-muted">
+                        Reserved YTD {formatUsd(fund.reservedYtdCents)} · Cash
+                        paid MTD {formatUsd(fund.cashPaidMtdCents)}
+                      </p>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-lg font-semibold">One-offs this month</h2>
+          {snap.oneOffs.length === 0 ? (
+            <EmptyState
+              title="No one-offs this month"
+              description="Extraordinary items flagged as one-off will be listed here."
+            />
+          ) : (
+            <Card variant="compact">
+              <ul className="divide-y divide-slate-100">
+                {snap.oneOffs.map((l) => (
+                  <li
+                    key={l.masterId}
+                    className="flex justify-between gap-4 py-3 text-sm first:pt-0 last:pb-0"
+                  >
+                    <span>
+                      {l.date} · {l.merchantDisplay} ({l.bucket})
+                    </span>
+                    <span className="font-medium tabular-nums">
+                      {formatUsd(l.amountUsdCents)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </section>
+      </div>
 
       <Drawer
         open={Boolean(drawerBucket)}
         onClose={() => setDrawerBucket(null)}
-        title={drawerBucket ? `${drawerBucket} — MTD` : ""}
+        title={drawerBucket ? `${drawerBucket} — MTD` : "Bucket detail"}
       >
-        <p className="mb-4 text-sm text-ink-muted">
-          Reconciled spend: <strong>{formatUsd(totalDrawer)}</strong>
+        <p className="mb-4 text-sm tabular-nums text-ink-muted">
+          Reconciled spend:{" "}
+          <strong className="tabular-nums text-ink">
+            {formatUsd(totalDrawer)}
+          </strong>
         </p>
-        <ul className="space-y-2 text-sm">
-          {drawerLines.map((l) => (
-            <li
-              key={`${l.masterId}-${l.splitId}`}
-              className="flex justify-between gap-2 border-b border-slate-100 pb-2"
-            >
-              <span>
-                {l.date} · {l.merchantDisplay}
-                {l.hasOverride && (
-                  <span className="ml-2 rounded bg-slate-100 px-1.5 text-xs">adjusted</span>
-                )}
-              </span>
-              <span>{formatUsd(l.amountUsdCents)}</span>
-            </li>
-          ))}
-        </ul>
+        {drawerLines.length === 0 ? (
+          <EmptyState
+            title="No transactions"
+            description="This bucket has no month-to-date activity yet."
+          />
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {drawerLines.map((l) => (
+              <li
+                key={`${l.masterId}-${l.splitId}`}
+                className="flex justify-between gap-2 border-b border-slate-100 pb-2"
+              >
+                <span className="flex flex-wrap items-center gap-2">
+                  {l.date} · {l.merchantDisplay}
+                  {l.hasOverride && <Badge variant="warning">adjusted</Badge>}
+                </span>
+                <span className="tabular-nums">
+                  {formatUsd(l.amountUsdCents)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Drawer>
-    </div>
+    </>
   );
 }

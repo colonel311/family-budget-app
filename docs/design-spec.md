@@ -41,7 +41,7 @@ All half-steps and off-scale values, including:
 - `space-[xy]-5`
 - Arbitrary `[...px]` spacing on padding, margin, gap, and space utilities (`p-[18px]`, `gap-[10px]`, …)
 
-`npm run check:design` enforces this list. PR 1 scans `src/components/ui` only; later PRs expand the scan to `src/components` and `src/app` as pages migrate.
+`npm run check:design` enforces this list. PR 1 scans `src/components/ui` only; PR 2 adds the shell, dashboards, and dashboard components; later PRs expand the scan as remaining pages migrate.
 
 ### Standard assignments
 

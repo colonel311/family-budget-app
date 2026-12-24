@@ -3,16 +3,27 @@
  * Scan source files for off-scale Tailwind spacing classes.
  *
  * PR 1 default paths: ["src/components/ui"]
- * PRs 2–4 will expand this to src/components and src/app as each batch of
- * pages is migrated onto the design system.
+ * PR 2 adds the shell, dashboards, and dashboard components listed below.
+ * PRs 3–4 will expand this further as remaining pages migrate.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** PR 1 scans shared primitives only so CI stays green while pages still migrate. */
-export const DEFAULT_SCAN_PATHS = ["src/components/ui"];
+/** Paths migrated onto the design system. Later PRs append remaining pages. */
+export const DEFAULT_SCAN_PATHS = [
+  "src/components/ui",
+  "src/app/layout.tsx",
+  "src/app/page.tsx",
+  "src/app/ytd/page.tsx",
+  "src/components/Nav.tsx",
+  "src/components/Drawer.tsx",
+  "src/components/HealthBadge.tsx",
+  "src/components/ProgressRow.tsx",
+  "src/components/SankeyDiagram.tsx",
+  "src/components/SuggestedFixedExpensesPanel.tsx",
+];
 
 /** 4px base / 8px major rhythm. `0` is allowed as a reset. */
 export const ALLOWED_SPACING_STEPS = new Set([
