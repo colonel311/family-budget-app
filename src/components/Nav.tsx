@@ -8,6 +8,7 @@ const links = [
   { href: "/", label: "MTD Actuals" },
   { href: "/ytd", label: "YTD Cash & P&L" },
   { href: "/transactions", label: "Transactions" },
+  { href: "/rules", label: "Rules" },
   { href: "/import", label: "Import" },
   { href: "/loans", label: "Loans" },
   { href: "/settings", label: "Settings" },
