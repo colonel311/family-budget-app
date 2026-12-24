@@ -125,21 +125,36 @@ export function resetDemoOverride(masterTransactionId: string): void {
   });
 }
 
-export function createDemoRuleFromMerchant(input: {
+export function createDemoRule(input: {
   pattern: string;
+  matchField?: "merchant" | "description";
   bucket: string;
   kind: TransactionKind;
-}): void {
+  priority?: number;
+}) {
+  let created!: BudgetTables["rules"][number];
   mutateDemoTables((tables) => {
-    tables.rules.push({
+    created = {
       id: nextNumericId(tables.rules),
-      pattern: input.pattern,
-      matchField: "merchant",
+      pattern: input.pattern.trim().toLowerCase(),
+      matchField: input.matchField ?? "merchant",
       bucket: input.bucket,
       kind: input.kind,
-      priority: 50,
-    });
+      priority: input.priority ?? 50,
+    };
+    tables.rules.push(created);
   });
+  return created;
+}
+
+export function createDemoRuleFromMerchant(input: {
+  pattern: string;
+  matchField?: "merchant" | "description";
+  bucket: string;
+  kind: TransactionKind;
+  priority?: number;
+}) {
+  return createDemoRule(input);
 }
 
 export function createDemoLoan(

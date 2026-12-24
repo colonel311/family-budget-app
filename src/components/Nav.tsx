@@ -8,13 +8,15 @@ const links = [
   { href: "/", label: "MTD Actuals" },
   { href: "/ytd", label: "YTD Cash & P&L" },
   { href: "/transactions", label: "Transactions" },
+  { href: "/rules", label: "Rules" },
   { href: "/import", label: "Import" },
   { href: "/loans", label: "Loans" },
   { href: "/settings", label: "Settings" },
 ];
 
 export function Nav() {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = rawPathname.replace(/\/$/, "") || "/";
   return (
     <header className="flex flex-col gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
       <div>

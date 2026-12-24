@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { HealthBadge } from "@/components/HealthBadge";
 import { ProgressRow } from "@/components/ProgressRow";
 import { Drawer } from "@/components/Drawer";
@@ -11,27 +12,77 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  MonthSwitcher,
   PageHeader,
   StatTile,
 } from "@/components/ui";
+import type { MtdApiResponse } from "@/lib/mtd-api";
 import { formatUsd } from "@/lib/money";
-import type { EffectiveLine, MtdSnapshot } from "@/lib/ledger";
+import {
+  buildMtdSearchParams,
+  parseMtdMonthFromSearch,
+  shiftMtdMonth,
+} from "@/lib/mtd-navigation";
+import type { EffectiveLine } from "@/lib/ledger";
 import { apiFetch } from "@/lib/api-fetch";
 
-export default function HomePage() {
-  const [snap, setSnap] = useState<MtdSnapshot | null>(null);
+function MtdActualsPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlMonth = useMemo(
+    () =>
+      parseMtdMonthFromSearch(
+        searchParams.get("year"),
+        searchParams.get("month")
+      ),
+    [searchParams]
+  );
+  const hasInvalidMonthParams =
+    (searchParams.has("year") || searchParams.has("month")) && urlMonth == null;
+
+  const [snap, setSnap] = useState<MtdApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [drawerBucket, setDrawerBucket] = useState<string | null>(null);
   const [drawerLines, setDrawerLines] = useState<EffectiveLine[]>([]);
 
+  const setSelectedMonth = useCallback(
+    (year: number, month: number, replace = true) => {
+      const params = buildMtdSearchParams(year, month);
+      const href = `/?${params.toString()}`;
+      if (replace) router.replace(href);
+      else router.push(href);
+    },
+    [router]
+  );
+
+  const clearMonthParams = useCallback(() => {
+    router.replace("/");
+  }, [router]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    if (hasInvalidMonthParams) {
+      setSnap(null);
+      setError(
+        "The month in the address bar is invalid. Use a month between 1 and 12."
+      );
+      setLoading(false);
+      return;
+    }
     try {
-      const res = await apiFetch("/api/mtd");
+      const query = urlMonth
+        ? buildMtdSearchParams(urlMonth.year, urlMonth.month).toString()
+        : "";
+      const res = await apiFetch(query ? `/api/mtd?${query}` : "/api/mtd");
       if (!res.ok) {
-        throw new Error("Could not load month-to-date actuals.");
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          body?.error ?? "Could not load month-to-date actuals."
+        );
       }
       setSnap(await res.json());
     } catch (err) {
@@ -39,12 +90,12 @@ export default function HomePage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Could not load month-to-date actuals.",
+          : "Could not load month-to-date actuals."
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [hasInvalidMonthParams, urlMonth]);
 
   useEffect(() => {
     void load();
@@ -54,12 +105,39 @@ export default function HomePage() {
     if (!snap) return;
     const start = `${snap.year}-${String(snap.month).padStart(2, "0")}-01`;
     const res = await apiFetch(
-      `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`,
+      `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`
     );
     const data = await res.json();
     setDrawerLines(data.transactions);
     setDrawerBucket(bucket);
   };
+
+  const headerActions =
+    snap && !loading ? (
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <MonthSwitcher
+          selected={{ year: snap.year, month: snap.month }}
+          navAnchor={snap.navAnchor}
+          onPrevious={() => {
+            const prev = shiftMtdMonth(snap.year, snap.month, -1);
+            setSelectedMonth(prev.year, prev.month);
+          }}
+          onNext={() => {
+            const next = shiftMtdMonth(snap.year, snap.month, 1);
+            setSelectedMonth(next.year, next.month);
+          }}
+          onResetToReference={clearMonthParams}
+        />
+        <HealthBadge
+          health={snap.overallHealth}
+          label={
+            snap.overallHealth === "green"
+              ? "Looks steady"
+              : "Something to review"
+          }
+        />
+      </div>
+    ) : null;
 
   if (loading) {
     return (
@@ -73,11 +151,13 @@ export default function HomePage() {
   if (error || !snap) {
     return (
       <div className="space-y-8">
-        <PageHeader title="Month-to-date actuals" />
+        <PageHeader title="Month-to-date actuals" actions={headerActions} />
         <ErrorState
           title="Could not load month-to-date actuals"
           message={error ?? "The month-to-date snapshot was unavailable."}
-          onRetry={() => void load()}
+          onRetry={() =>
+            hasInvalidMonthParams ? clearMonthParams() : void load()
+          }
         />
       </div>
     );
@@ -92,17 +172,8 @@ export default function HomePage() {
       <div className="space-y-8">
         <PageHeader
           title="Month-to-date actuals"
-          subtitle={`${snap.year} · Month ${snap.month} · as of ${snap.asOf}`}
-          actions={
-            <HealthBadge
-              health={snap.overallHealth}
-              label={
-                snap.overallHealth === "green"
-                  ? "Looks steady"
-                  : "Something to review"
-              }
-            />
-          }
+          subtitle={`As of ${snap.asOf}`}
+          actions={headerActions}
         />
 
         <Card as="section" variant="page">
@@ -309,5 +380,20 @@ export default function HomePage() {
         )}
       </Drawer>
     </>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-8">
+          <PageHeader title="Month-to-date actuals" />
+          <LoadingState label="Loading month-to-date view…" />
+        </div>
+      }
+    >
+      <MtdActualsPageInner />
+    </Suspense>
   );
 }

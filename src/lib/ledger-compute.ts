@@ -56,13 +56,15 @@ export type LedgerFilters = {
 };
 
 function loadRules(tables: BudgetTables): RuleRow[] {
-  return tables.rules.map((r) => ({
-    pattern: r.pattern,
-    matchField: r.matchField,
-    bucket: r.bucket,
-    kind: r.kind,
-    priority: r.priority,
-  }));
+  return [...tables.rules]
+    .sort((a, b) => a.priority - b.priority || a.id - b.id)
+    .map((r) => ({
+      pattern: r.pattern,
+      matchField: r.matchField,
+      bucket: r.bucket,
+      kind: r.kind,
+      priority: r.priority,
+    }));
 }
 
 export function getEffectiveLedgerFromTables(

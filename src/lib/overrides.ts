@@ -4,10 +4,10 @@ import {
   masterTransactions,
   transactionOverrides,
   transactionSplits,
-  categorizationRules,
   type TransactionKind,
   type SpendClass,
 } from "@/db/schema";
+import { createCategorizationRule } from "@/lib/categorization-rules";
 
 export function getMasterById(id: string) {
   return getDb()
@@ -133,17 +133,16 @@ export function createRuleFromMerchant(input: {
   pattern: string;
   bucket: string;
   kind: TransactionKind;
+  matchField?: "merchant" | "description";
+  priority?: number;
 }) {
-  getDb()
-    .insert(categorizationRules)
-    .values({
-      pattern: input.pattern,
-      matchField: "merchant",
-      bucket: input.bucket,
-      kind: input.kind,
-      priority: 50,
-    })
-    .run();
+  return createCategorizationRule({
+    pattern: input.pattern,
+    matchField: input.matchField ?? "merchant",
+    bucket: input.bucket,
+    kind: input.kind,
+    priority: input.priority ?? 50,
+  });
 }
 
 export function assertMasterImmutable(

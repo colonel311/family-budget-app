@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -11,6 +12,7 @@ import {
   LoadingState,
   PageHeader,
   SelectInput,
+  StatusBanner,
   TextInput,
 } from "@/components/ui";
 import { formatUsd } from "@/lib/money";
@@ -41,6 +43,16 @@ export default function TransactionsPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rulePattern, setRulePattern] = useState("");
+  const [ruleMatchField, setRuleMatchField] = useState<
+    "merchant" | "description"
+  >("merchant");
+  const [rulePriority, setRulePriority] = useState(50);
+  const [ruleSaving, setRuleSaving] = useState(false);
+  const [ruleMessage, setRuleMessage] = useState<{
+    variant: "success" | "error";
+    text: string;
+  } | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
@@ -74,10 +86,14 @@ export default function TransactionsPage() {
 
   const selectRow = async (row: EffectiveLine) => {
     setSelected(row);
+    setRuleMessage(null);
     const res = await apiFetch(`/api/transactions/${row.masterId}`);
     if (res.ok) {
       const data = await res.json();
       setMaster(data.master);
+      setRulePattern((data.master?.merchantRaw ?? row.merchantRaw).toLowerCase());
+      setRuleMatchField("merchant");
+      setRulePriority(50);
     }
   };
 
@@ -100,16 +116,46 @@ export default function TransactionsPage() {
     load();
   };
 
-  const createRule = async () => {
+  const saveAsRule = async () => {
     if (!selected) return;
-    await apiFetch(`/api/transactions/${selected.masterId}/rule`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        bucket: selected.bucket,
-        kind: selected.kind,
-      }),
-    });
+    setRuleSaving(true);
+    setRuleMessage(null);
+    try {
+      const res = await apiFetch(
+        `/api/transactions/${selected.masterId}/rule`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pattern: rulePattern,
+            matchField: ruleMatchField,
+            bucket: selected.bucket,
+            kind: selected.kind,
+            priority: rulePriority,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "Could not save rule."
+        );
+      }
+      setRuleMessage({
+        variant: "success",
+        text: "Rule saved. It applies on the next ledger read for matching imports (overrides still win).",
+      });
+    } catch (err) {
+      setRuleMessage({
+        variant: "error",
+        text:
+          err instanceof Error ? err.message : "Could not save rule.",
+      });
+    } finally {
+      setRuleSaving(false);
+    }
   };
 
   const activateRow = (row: EffectiveLine) => {
@@ -332,13 +378,86 @@ export default function TransactionsPage() {
                   One-off expense
                 </label>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="button" onClick={createRule}>
-                  Create rule from merchant
-                </Button>
-                <Button type="button" variant="secondary" onClick={resetMaster}>
-                  Reset to master
-                </Button>
+
+              <div className="mt-6 border-t border-slate-200 pt-6">
+                <h3 className="text-base font-semibold text-ink">Save as rule</h3>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Uses the bucket and kind above. Matching is plain{" "}
+                  <span className="font-medium text-ink">contains</span> only — no
+                  regex. Does not bulk-rewrite past transactions.
+                </p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Contains"
+                    helper="Substring in merchant or description"
+                  >
+                    <TextInput
+                      value={rulePattern}
+                      onChange={(e) => setRulePattern(e.target.value)}
+                      autoComplete="off"
+                    />
+                  </Field>
+                  <Field label="Match field">
+                    <SelectInput
+                      value={ruleMatchField}
+                      onChange={(e) =>
+                        setRuleMatchField(
+                          e.target.value as "merchant" | "description"
+                        )
+                      }
+                    >
+                      <option value="merchant">Merchant</option>
+                      <option value="description">Description</option>
+                    </SelectInput>
+                  </Field>
+                  <Field label="Priority" helper="Lower numbers run first">
+                    <TextInput
+                      type="number"
+                      inputMode="numeric"
+                      className="tabular-nums"
+                      value={rulePriority}
+                      onChange={(e) =>
+                        setRulePriority(Number(e.target.value))
+                      }
+                    />
+                  </Field>
+                </div>
+                {ruleMessage && (
+                  <div className="mt-4">
+                    <StatusBanner
+                      variant={
+                        ruleMessage.variant === "success"
+                          ? "positive"
+                          : "destructive"
+                      }
+                      title={
+                        ruleMessage.variant === "success"
+                          ? "Rule saved"
+                          : "Could not save rule"
+                      }
+                    >
+                      {ruleMessage.text}
+                    </StatusBanner>
+                  </div>
+                )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    onClick={() => void saveAsRule()}
+                    disabled={ruleSaving}
+                  >
+                    {ruleSaving ? "Saving…" : "Save as rule"}
+                  </Button>
+                  <Link
+                    href="/rules"
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-ink-muted hover:bg-surface sm:min-h-[36px]"
+                  >
+                    View all rules
+                  </Link>
+                  <Button type="button" variant="secondary" onClick={resetMaster}>
+                    Reset to master
+                  </Button>
+                </div>
               </div>
               </Card>
             </div>

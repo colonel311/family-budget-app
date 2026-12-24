@@ -41,6 +41,13 @@ import {
   upsertDemoOverride,
 } from "@/lib/demo/store";
 import { demoBasePath } from "@/lib/demo-mode";
+import { parseMtdMonthFromSearch } from "@/lib/mtd-navigation";
+import { settingsPutSchema } from "@/lib/settings-put-schema";
+import {
+  categorizationRuleInputSchema,
+  categorizationRulePatchSchema,
+} from "@/lib/categorization-rules-schema";
+import { createDemoRule } from "@/lib/demo/store";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -112,9 +119,30 @@ export async function handleDemoApi(
 
   if (path === "/api/mtd" && method === "GET") {
     const asOf = url.searchParams.get("asOf") ?? asOfDefault;
-    const year = Number(url.searchParams.get("year") ?? asOf.slice(0, 4));
-    const month = Number(url.searchParams.get("month") ?? asOf.slice(5, 7));
-    return json(buildMtdSnapshotFromTables(tables, year, month, asOf));
+    const navAnchor = {
+      year: Number(asOfDefault.slice(0, 4)),
+      month: Number(asOfDefault.slice(5, 7)),
+    };
+    const hasYear = url.searchParams.has("year");
+    const hasMonth = url.searchParams.has("month");
+    let selected = navAnchor;
+    if (hasYear || hasMonth) {
+      const parsed = parseMtdMonthFromSearch(
+        url.searchParams.get("year"),
+        url.searchParams.get("month")
+      );
+      if (!parsed) {
+        return json({ error: "Invalid year or month query parameter." }, 400);
+      }
+      selected = parsed;
+    }
+    const snap = buildMtdSnapshotFromTables(
+      tables,
+      selected.year,
+      selected.month,
+      asOf
+    );
+    return json({ ...snap, navAnchor });
   }
 
   if (path === "/api/ytd" && method === "GET") {
@@ -174,17 +202,20 @@ export async function handleDemoApi(
       return json({ ok: true });
     }
     if (isRule && method === "POST") {
-      const body = (await readBody(init)) as {
-        pattern?: string;
-        bucket: string;
-        kind: TransactionKind;
-      };
-      createDemoRuleFromMerchant({
-        pattern: (body.pattern ?? master.merchantRaw).toLowerCase(),
+      const body = ((await readBody(init)) ?? {}) as Record<string, unknown>;
+      const parsed = categorizationRuleInputSchema.safeParse({
+        pattern: body.pattern ?? master.merchantRaw,
+        matchField: body.matchField ?? "merchant",
         bucket: body.bucket,
         kind: body.kind,
+        priority: body.priority ?? 50,
       });
-      return json({ ok: true });
+      if (!parsed.success) {
+        const message = parsed.error.errors.map((e) => e.message).join("; ");
+        return json({ error: message }, 400);
+      }
+      const rule = createDemoRuleFromMerchant(parsed.data);
+      return json({ ok: true, rule });
     }
   }
 
@@ -205,39 +236,151 @@ export async function handleDemoApi(
   }
 
   if (path === "/api/settings" && method === "PUT") {
-    const body = (await readBody(init)) as {
-      monthlyNetCashTargetCents?: number;
-      categoryLimits?: {
-        bucket: string;
-        monthlyLimitCents: number;
-        spendClass?: "fixed" | "variable";
-      }[];
-    };
-    mutateDemoTables((next) => {
-      if (body.monthlyNetCashTargetCents !== undefined) {
-        next.settings = {
-          id: 1,
-          monthlyNetCashTargetCents: body.monthlyNetCashTargetCents,
-        };
-      }
-      if (body.categoryLimits) {
-        for (const row of body.categoryLimits) {
-          const existing = next.categoryLimits.find((l) => l.bucket === row.bucket);
-          if (existing) {
-            existing.monthlyLimitCents = row.monthlyLimitCents;
-            if (row.spendClass) existing.spendClass = row.spendClass;
-          } else {
-            next.categoryLimits.push({
-              id: nextNumericId(next.categoryLimits),
-              bucket: row.bucket,
-              monthlyLimitCents: row.monthlyLimitCents,
-              spendClass: row.spendClass ?? "variable",
-            });
+    const parsed = settingsPutSchema.safeParse(await readBody(init));
+    if (!parsed.success) {
+      const message = parsed.error.errors.map((e) => e.message).join("; ");
+      return json({ error: message }, 400);
+    }
+    const body = parsed.data;
+    try {
+      mutateDemoTables((next) => {
+        if (body.monthlyNetCashTargetCents !== undefined) {
+          next.settings = {
+            id: 1,
+            monthlyNetCashTargetCents: body.monthlyNetCashTargetCents,
+          };
+        }
+        if (body.categoryLimits) {
+          for (const row of body.categoryLimits) {
+            const existing = next.categoryLimits.find(
+              (l) => l.bucket === row.bucket
+            );
+            if (existing) {
+              existing.monthlyLimitCents = row.monthlyLimitCents;
+              if (row.spendClass) existing.spendClass = row.spendClass;
+            } else {
+              next.categoryLimits.push({
+                id: nextNumericId(next.categoryLimits),
+                bucket: row.bucket,
+                monthlyLimitCents: row.monthlyLimitCents,
+                spendClass: row.spendClass ?? "variable",
+              });
+            }
           }
         }
-      }
-    });
+        if (body.recurringBills) {
+          const existingIds = new Set(next.recurringBills.map((b) => b.id));
+          const retained = new Set<number>();
+          const updated = [];
+          for (const bill of body.recurringBills) {
+            if (bill.id !== undefined) {
+              if (!existingIds.has(bill.id)) {
+                throw new Error(`Recurring bill id ${bill.id} was not found.`);
+              }
+              updated.push({ ...bill, id: bill.id });
+              retained.add(bill.id);
+            } else {
+              const id = nextNumericId([...next.recurringBills, ...updated]);
+              updated.push({ ...bill, id });
+              retained.add(id);
+            }
+          }
+          const deleted = next.recurringBills
+            .map((b) => b.id)
+            .filter((id) => !retained.has(id));
+          next.recurringBills = updated;
+          for (const loan of next.loans) {
+            if (loan.recurringBillId && deleted.includes(loan.recurringBillId)) {
+              loan.recurringBillId = null;
+            }
+          }
+        }
+        if (body.sinkingFunds) {
+          const existingIds = new Set(next.sinkingFunds.map((f) => f.id));
+          const updated = [];
+          for (const fund of body.sinkingFunds) {
+            if (fund.id !== undefined) {
+              if (!existingIds.has(fund.id)) {
+                throw new Error(`Sinking fund id ${fund.id} was not found.`);
+              }
+              updated.push({ ...fund, id: fund.id });
+            } else {
+              const id = nextNumericId([...next.sinkingFunds, ...updated]);
+              updated.push({ ...fund, id });
+            }
+          }
+          next.sinkingFunds = updated;
+        }
+      });
+    } catch (err) {
+      return json(
+        { error: err instanceof Error ? err.message : "Could not save settings." },
+        400
+      );
+    }
     return json({ ok: true });
+  }
+
+  if (path === "/api/rules" && method === "GET") {
+    const rules = [...getDemoTables().rules].sort(
+      (a, b) => a.priority - b.priority || a.id - b.id
+    );
+    return json({ rules });
+  }
+
+  if (path === "/api/rules" && method === "POST") {
+    const parsed = categorizationRuleInputSchema.safeParse(await readBody(init));
+    if (!parsed.success) {
+      const message = parsed.error.errors.map((e) => e.message).join("; ");
+      return json({ error: message }, 400);
+    }
+    const rule = createDemoRule(parsed.data);
+    return json({ rule }, 201);
+  }
+
+  const ruleMatch = path.match(/^\/api\/rules\/([^/]+)$/);
+  if (ruleMatch) {
+    const id = Number(ruleMatch[1]);
+    if (!Number.isInteger(id) || id < 1) {
+      return json({ error: "Invalid rule id" }, 400);
+    }
+    const existing = getDemoTables().rules.find((r) => r.id === id);
+    if (!existing) return json({ error: "Not found" }, 404);
+    if (method === "GET") return json({ rule: existing });
+    if (method === "PATCH") {
+      const parsed = categorizationRulePatchSchema.safeParse(await readBody(init));
+      if (!parsed.success) {
+        const message = parsed.error.errors.map((e) => e.message).join("; ");
+        return json({ error: message }, 400);
+      }
+      if (Object.keys(parsed.data).length === 0) {
+        return json({ error: "No fields to update." }, 400);
+      }
+      mutateDemoTables((next) => {
+        const row = next.rules.find((r) => r.id === id);
+        if (!row) return;
+        if (parsed.data.pattern !== undefined) {
+          row.pattern = parsed.data.pattern;
+        }
+        if (parsed.data.matchField !== undefined) {
+          row.matchField = parsed.data.matchField;
+        }
+        if (parsed.data.bucket !== undefined) row.bucket = parsed.data.bucket;
+        if (parsed.data.kind !== undefined) row.kind = parsed.data.kind;
+        if (parsed.data.priority !== undefined) {
+          row.priority = parsed.data.priority;
+        }
+      });
+      return json({
+        rule: getDemoTables().rules.find((r) => r.id === id),
+      });
+    }
+    if (method === "DELETE") {
+      mutateDemoTables((next) => {
+        next.rules = next.rules.filter((r) => r.id !== id);
+      });
+      return json({ ok: true });
+    }
   }
 
   if (path === "/api/loans" && method === "GET") {
