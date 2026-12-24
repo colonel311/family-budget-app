@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import { formatUsd } from "@/lib/money";
 import type { EffectiveLine, MtdSnapshot } from "@/lib/ledger";
+import { apiFetch } from "@/lib/api-fetch";
 
 export default function HomePage() {
   const [snap, setSnap] = useState<MtdSnapshot | null>(null);
@@ -28,7 +29,7 @@ export default function HomePage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/mtd");
+      const res = await apiFetch("/api/mtd");
       if (!res.ok) {
         throw new Error("Could not load month-to-date actuals.");
       }
@@ -52,7 +53,7 @@ export default function HomePage() {
   const openBucket = async (bucket: string) => {
     if (!snap) return;
     const start = `${snap.year}-${String(snap.month).padStart(2, "0")}-01`;
-    const res = await fetch(
+    const res = await apiFetch(
       `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`,
     );
     const data = await res.json();

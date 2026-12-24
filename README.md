@@ -2,6 +2,8 @@
 
 Open-source household money tracker for a clear **P&L, cash flow, and loans** picture. Import bank CSVs, review month-to-date actuals, and follow year-to-date cash — all on your machine.
 
+**Live Demo:** [https://colonel311.github.io/family-budget-app/](https://colonel311.github.io/family-budget-app/) — interactive sample household in the browser; edits stay in `localStorage`.
+
 **App pages:** MTD Actuals · YTD Cash & P&L · Transactions · Import · Loans · Settings
 
 **Stack:** Next.js 15 (App Router) · TypeScript · SQLite (Drizzle ORM, WAL mode) · Tailwind CSS · Recharts & d3-sankey
@@ -58,6 +60,7 @@ If the dev app shows `Cannot find module './NNN.js'`, stop the server, run `rm -
 npm test                 # ledger invariants
 npm run check:design     # spacing-token scan across src/
 npm run build            # production build
+npm run build:demo       # static GitHub Pages demo → out-demo/
 ```
 
 Other commands:

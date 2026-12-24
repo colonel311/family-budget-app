@@ -13,7 +13,8 @@
     "db:backup": "tsx src/db/backup.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check:design": "node scripts/check-design-tokens.mjs"
+    "check:design": "node scripts/check-design-tokens.mjs",
+    "build:demo": "node scripts/build-demo.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",

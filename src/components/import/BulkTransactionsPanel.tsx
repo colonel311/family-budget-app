@@ -10,6 +10,8 @@ import {
   StatusBanner,
 } from "@/components/ui";
 import { formatUsd } from "@/lib/money";
+import { apiFetch } from "@/lib/api-fetch";
+import { withBasePath } from "@/lib/demo-mode";
 
 const DEFAULT_MAPPING = {
   date: "Date",
@@ -164,7 +166,7 @@ export function BulkTransactionsPanel() {
       setError("Mapping must be valid JSON");
       return;
     }
-    const res = await fetch("/api/import", {
+    const res = await apiFetch("/api/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -217,7 +219,7 @@ export function BulkTransactionsPanel() {
       </label>
       <a
         className="inline-flex min-h-[44px] items-center text-sm font-medium text-ink underline sm:min-h-[36px]"
-        href="/sample-import-template.csv"
+        href={withBasePath("/sample-import-template.csv")}
         download
       >
         Download sample CSV template
