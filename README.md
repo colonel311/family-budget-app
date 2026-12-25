@@ -197,10 +197,61 @@ Amounts are dollars; debits may be negative. `Transaction ID` is optional but re
 
 ## Roadmap
 
-- **v0.2** — Core features: Month Switcher, Editable Recurring Bills & Sinking Funds, Auto-Categorization Rules UI, Needs Attention Strip, Configurable Accounts. Hardening: H1 Import Safety shipped in PR #10; H2–H6 queued.
-- **v0.3** — Apple HIG UI Design System shipped in PRs #11–#14. Dynamic Discretionary Categories & Fixed-Category Guardrail queued.
-- **v0.4** — Optional Person / Cost Center Tagging (“Who Spent”) and Native macOS/iOS Apps (future).
-- **v0.5** — Universal Bank CSV Importer: auto-detected bank presets, visual column mapper, and guarded bulk paste (future).
+Sequenced plan (one feature ≈ one PR; Patrick go-ahead before each). **Baseline:** `main` @ `053d146` (2026-12-24). **Live demo:** [GitHub Pages](https://colonel311.github.io/family-budget-app/).
+
+### v0.2 wrap-up: foundations (Dec 2026 – Jan 2027)
+
+- **Shipped:** Hardening H1–H4 (PRs #10, #16–#18); month switcher, editable bills & funds, rules UI, needs-attention strip (PRs #19–#20, #22); Apple HIG UI (PRs #11–#14); README screenshots & YTD Sankey (PR #15); browser-only demo (PR #21).
+- **In flight:** Configurable accounts — **FBA-12**, [PR #23](https://github.com/colonel311/family-budget-app/pull/23) (open, awaiting CI/review).
+- **Queued:** **FBA-21** — `npm run lint` in CI plus API test gaps; **FBA-20** — single source of truth for DB schema (`drizzle/` migrations).
+
+### v0.3: categories, workbench filters & math trust (Jan – Mar 2027)
+
+- **FBA-36a** — Dynamic discretionary categories + fixed category totals.
+- **FBA-36b** — Fixed-category guardrail (warn before moving fixed bills to discretionary).
+- **Transactions filters & scoped list** — Default month/date scope, account, bucket, kind filters, and paging.
+- **Refund / return / reimbursement netting** — Net category refunds against spend; suggest matches, user confirms.
+- **Non-destructive CC-payment & transfer pairing** — Suggest linked legs; exclude from spend/income with user confirmation (no synthetic rows).
+
+### v0.4: Who Spent & event tags (Mar – Apr 2027)
+
+- **FBA-23a** — People list + per-transaction “Who Spent” tagging.
+- **FBA-23b** — Person filter + By Person summaries.
+- **FBA-23c** — Optional default person on categorization rules.
+- **Event / trip tags with archive toggle** — Cross-category tags (e.g. trips) with totals and archive to limit sprawl.
+
+### v0.5: Universal Bank CSV Importer & aliases (Apr – Jun 2027)
+
+- **FBA-31** — Bank format detector + golden fixtures (e.g. `$84.19` Kroger normalization).
+- **FBA-32** — Multi-bank CSV normalizer, account picker, sign rules.
+- **FBA-33** — Visual column mapper (behind Advanced).
+- **FBA-34** — Saved bank presets in SQLite.
+- **FBA-35** — Guarded bulk copy-paste fallback.
+- **Persistent merchant-name aliases** — User aliases from messy bank strings; raw text preserved for rules.
+
+### v0.6 (optional): review workflow, baselines & polish (Jun – Jul 2027)
+
+Starts only when Patrick picks items, one PR at a time:
+
+- **“Reviewed” checkbox + unreviewed-only filter** for weekly check-ins.
+- **Rolling 3 / 6 / 12-month category baseline** vs MTD (after refund & transfer math is clean).
+- **FBA-14 backlog** — refresh-after-edit, bill sort, transaction drawer, reconciliation design, limits guidance, optional persona labels.
+
+### Later (unscheduled — no date, no version)
+
+- **Native macOS & iOS apps (FBA-29)** — begins with a **design/decision PR** (sync, SwiftUI vs packaged web, signing/distribution). The GitHub Pages demo covers no-install family preview until then.
+- **Hosted Cloud Edition with Automatic Bank Sync (Plaid)** — optional future cloud track with encrypted multi-device sync, shared household access, and Plaid bank feeds; core app stays local-first with no bank logins.
+
+### Standing guardrails (every build)
+
+1. Never silently auto-drop suspected duplicate imports — surface duplicates side-by-side for review.
+2. Never auto-create synthetic transfer rows — link existing rows with user confirmation.
+3. Skip receipt-level Amazon / Walmart / Target auto-splitting (out of scope).
+4. No AI chatbot for money totals — numbers from `getEffectiveLedger()` only.
+5. No opaque automatic merchant renaming — user-owned aliases only; preserve raw bank text.
+6. Keep workbench basics sharp first — search, filter, pagination, bulk edit before fancy extras.
+7. No forced envelope / zero-based lock-in — flexible accrual + checking cash-flow.
+8. UX first — automate cleanly where safe while honoring the guardrails above.
 
 ## License
 
