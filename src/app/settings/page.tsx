@@ -40,7 +40,12 @@ type SettingsPayload = {
     backupsDirectory: string;
   };
   settings: { monthlyNetCashTargetCents: number } | null;
-  categoryLimits: { id: number; bucket: string; monthlyLimitCents: number }[];
+  categoryLimits: {
+    id: number;
+    bucket: string;
+    monthlyLimitCents: number;
+    spendClass: "fixed" | "variable";
+  }[];
   recurringBills: RecurringBillRow[];
   sinkingFunds: SinkingFundRow[];
   accounts: AccountRow[];
@@ -144,7 +149,13 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           monthlyNetCashTargetCents: parseUsdToCents(cashTarget),
-          categoryLimits: data.categoryLimits,
+          categoryLimits: data.categoryLimits.map(
+            ({ bucket, monthlyLimitCents, spendClass }) => ({
+              bucket,
+              monthlyLimitCents,
+              spendClass,
+            })
+          ),
           recurringBills: billsForApi(data.recurringBills),
           sinkingFunds: fundsForApi(data.sinkingFunds),
           accounts: accountsForApi(data.accounts),
@@ -223,51 +234,107 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      <Card as="section" variant="page">
-        <h2 className="text-lg font-semibold text-ink">
-          Discretionary category limits
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Groceries, dining, and similar buckets stay discretionary unless you
-          mark them committed in data.
-        </p>
-        {data.categoryLimits.length === 0 ? (
-          <div className="mt-4">
-            <EmptyState
-              title="No category limits"
-              description="Discretionary monthly limits will appear here once they are configured."
+      {(() => {
+        const discretionary = data.categoryLimits.filter(
+          (r) => r.spendClass === "variable"
+        );
+        const committed = data.categoryLimits.filter(
+          (r) => r.spendClass === "fixed"
+        );
+        const limitField = (
+          row: (typeof data.categoryLimits)[number],
+          helper: string
+        ) => (
+          <Field
+            label={`${row.bucket} monthly limit`}
+            helper={helper}
+          >
+            <TextInput
+              type="number"
+              inputMode="decimal"
+              className="tabular-nums"
+              value={row.monthlyLimitCents / 100}
+              onChange={(e) => {
+                const next = [...data.categoryLimits];
+                const globalIdx = data.categoryLimits.findIndex(
+                  (r) => r.bucket === row.bucket
+                );
+                if (globalIdx < 0) return;
+                next[globalIdx] = {
+                  ...row,
+                  monthlyLimitCents: Math.round(
+                    Number(e.target.value) * 100
+                  ),
+                };
+                setData({ ...data, categoryLimits: next });
+              }}
             />
-          </div>
-        ) : (
-          <ul className="mt-4 grid gap-4 sm:grid-cols-2">
-            {data.categoryLimits.map((row, idx) => (
-              <li key={row.bucket}>
-                <Field
-                  label={`${row.bucket} monthly limit`}
-                  helper="Dollars per month"
-                >
-                  <TextInput
-                    type="number"
-                    inputMode="decimal"
-                    className="tabular-nums"
-                    value={row.monthlyLimitCents / 100}
-                    onChange={(e) => {
-                      const next = [...data.categoryLimits];
-                      next[idx] = {
-                        ...row,
-                        monthlyLimitCents: Math.round(
-                          Number(e.target.value) * 100
-                        ),
-                      };
-                      setData({ ...data, categoryLimits: next });
-                    }}
+          </Field>
+        );
+        return (
+          <>
+            <Card as="section" variant="page">
+              <h2 className="text-lg font-semibold text-ink">
+                Discretionary category limits
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Pulled from your ledger — new buckets appear when transactions
+                land in them. Set a monthly limit to track pace on MTD.
+              </p>
+              {discretionary.length === 0 ? (
+                <div className="mt-4">
+                  <EmptyState
+                    title="No discretionary categories yet"
+                    description="Categorize spending into household buckets or import transactions to populate this list."
                   />
-                </Field>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                </div>
+              ) : (
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {discretionary.map((row) => (
+                    <li key={row.bucket}>
+                      {limitField(
+                        row,
+                        row.id === 0
+                          ? "New from your data — save to keep this limit"
+                          : "Dollars per month"
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card as="section" variant="page">
+              <h2 className="text-lg font-semibold text-ink">
+                Committed category limits
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Expected monthly totals for must-fund buckets (also driven by
+                recurring bills). MTD compares spend to these expectations.
+              </p>
+              {committed.length === 0 ? (
+                <div className="mt-4">
+                  <EmptyState
+                    title="No committed limits"
+                    description="Add recurring bills or fixed category limits to see committed totals."
+                  />
+                </div>
+              ) : (
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {committed.map((row) => (
+                    <li key={row.bucket}>
+                      {limitField(
+                        row,
+                        "Expected monthly spend (bill amount overrides when linked)"
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </>
+        );
+      })()}
 
       <Card as="section" variant="page">
         <AccountsEditor

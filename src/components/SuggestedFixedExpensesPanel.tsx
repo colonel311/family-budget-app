@@ -118,7 +118,7 @@ export function SuggestedFixedExpensesPanel({
                     )}
                   </p>
                   <p className="mt-1 tabular-nums text-ink-muted">
-                    ~{formatUsd(-p.typicalAmountCents)}
+                    ~{formatUsd(p.typicalAmountCents)}
                     {p.typicalDayOfMonth != null &&
                       ` · around day ${p.typicalDayOfMonth}`}
                   </p>

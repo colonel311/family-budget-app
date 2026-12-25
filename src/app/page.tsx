@@ -184,14 +184,14 @@ function MtdActualsPageInner() {
             <Card variant="compact" className="bg-surface">
               <StatTile
                 label="Committed MTD"
-                value={formatUsd(-snap.fixedSpendMtdCents)}
+                value={formatUsd(snap.fixedSpendMtdCents)}
                 helper="Must-fund costs (bills, loans, contractual)"
               />
             </Card>
             <Card variant="compact" className="bg-surface">
               <StatTile
                 label="Discretionary MTD"
-                value={formatUsd(-snap.variableSpendMtdCents)}
+                value={formatUsd(snap.variableSpendMtdCents)}
                 helper="Spend you can influence week to week"
               />
             </Card>
@@ -218,6 +218,38 @@ function MtdActualsPageInner() {
         </Card>
 
         <SuggestedFixedExpensesPanel minConfidence={0.55} compact />
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Committed category totals</h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Month-to-date spend against expected committed amounts (bills and
+              limits).
+            </p>
+          </div>
+          {snap.fixedBuckets.length === 0 ? (
+            <EmptyState
+              title="No committed categories"
+              description="Recurring bills and fixed limits will show MTD totals here."
+            />
+          ) : (
+            <div className="grid gap-4">
+              {snap.fixedBuckets.map((b) => (
+                <ProgressRow
+                  key={b.bucket}
+                  label={b.bucket}
+                  spentCents={b.spentCents}
+                  limitCents={b.expectedCents}
+                  pctUsed={b.pctUsed}
+                  pctElapsed={100}
+                  health={b.health}
+                  showMonthPace={false}
+                  onClick={() => openBucket(b.bucket)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
 
         <section className="space-y-4">
           <div>

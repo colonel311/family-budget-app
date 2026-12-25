@@ -5,6 +5,7 @@ import {
   recurringBills,
   sinkingFunds,
 } from "@/db/schema";
+import { buildEffectiveCategoryLimits } from "@/lib/category-limits-compute";
 import { loadBudgetTablesFromSqlite } from "@/lib/sqlite-tables";
 import {
   buildMtdSnapshotFromTables,
@@ -47,6 +48,11 @@ export function getBudgetSettings() {
 }
 
 export function getCategoryLimits() {
+  const tables = loadBudgetTablesFromSqlite();
+  return buildEffectiveCategoryLimits(tables);
+}
+
+export function getPersistedCategoryLimits() {
   return getDb().select().from(categoryLimits).all();
 }
 
