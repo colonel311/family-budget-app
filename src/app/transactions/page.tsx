@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Badge,
   Button,
@@ -11,6 +18,7 @@ import {
   ErrorState,
   Field,
   LoadingState,
+  MonthSwitcher,
   PageHeader,
   SelectInput,
   StatusBanner,
@@ -20,6 +28,16 @@ import { formatUsd } from "@/lib/money";
 import type { EffectiveLine } from "@/lib/ledger";
 import type { TransactionKind } from "@/db/schema";
 import { apiFetch } from "@/lib/api-fetch";
+import {
+  buildTransactionsSearchParams,
+  DEFAULT_TRANSACTIONS_PAGE_SIZE,
+  type TransactionsDateScope,
+} from "@/lib/transactions-list-shared";
+import {
+  parseMtdMonthFromSearch,
+  shiftMtdMonth,
+} from "@/lib/mtd-navigation";
+import type { MtdApiResponse } from "@/lib/mtd-api";
 
 const KINDS: TransactionKind[] = [
   "expense",
@@ -29,16 +47,47 @@ const KINDS: TransactionKind[] = [
   "refund_offset",
 ];
 
+const KIND_FILTER_OPTIONS: { value: TransactionKind | ""; label: string }[] = [
+  { value: "", label: "All kinds" },
+  { value: "expense", label: "Spend (expense)" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+  { value: "cc_payment", label: "Credit card payment" },
+  { value: "refund_offset", label: "Refund offset" },
+];
+
+type TransactionsListResponse = {
+  transactions: EffectiveLine[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+  scope: TransactionsDateScope;
+  navAnchor?: MtdApiResponse["navAnchor"];
+  error?: string;
+};
+
 function TransactionsPageInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const bootstrapScope = useRef(false);
+
   const [rows, setRows] = useState<EffectiveLine[]>([]);
-  const [search, setSearch] = useState("");
-  const [bucket, setBucket] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
-  const [overriddenOnly, setOverriddenOnly] = useState(false);
-  const [oneOffOnly, setOneOffOnly] = useState(false);
+  const [listMeta, setListMeta] = useState({
+    total: 0,
+    offset: 0,
+    limit: DEFAULT_TRANSACTIONS_PAGE_SIZE,
+    hasMore: false,
+  });
+  const [scope, setScope] = useState<TransactionsDateScope | null>(null);
+  const [navAnchor, setNavAnchor] = useState<MtdApiResponse["navAnchor"] | null>(
+    null
+  );
+  const [accounts, setAccounts] = useState<{ name: string }[]>([]);
+  const [searchDraft, setSearchDraft] = useState(
+    () => searchParams.get("search") ?? ""
+  );
   const [selected, setSelected] = useState<EffectiveLine | null>(null);
   const [master, setMaster] = useState<{
     merchantRaw: string;
@@ -57,37 +106,161 @@ function TransactionsPageInner() {
     variant: "success" | "error";
     text: string;
   } | null>(null);
-  const editorRef = useRef<HTMLDivElement | null>(null);
+
+  const urlMonth = useMemo(
+    () =>
+      parseMtdMonthFromSearch(
+        searchParams.get("year"),
+        searchParams.get("month")
+      ),
+    [searchParams]
+  );
+  const hasInvalidMonthParams =
+    (searchParams.has("year") || searchParams.has("month")) && urlMonth == null;
+
+  const filterValues = useMemo(
+    () => ({
+      account: searchParams.get("account") ?? "",
+      bucket: searchParams.get("bucket") ?? "",
+      kind: (searchParams.get("kind") ?? "") as TransactionKind | "",
+      startDate: searchParams.get("startDate") ?? "",
+      endDate: searchParams.get("endDate") ?? "",
+      uncategorizedOnly: searchParams.get("uncategorizedOnly") === "1",
+      overriddenOnly: searchParams.get("overriddenOnly") === "1",
+      oneOffOnly: searchParams.get("oneOffOnly") === "1",
+      offset: Number(searchParams.get("offset") ?? "0") || 0,
+      limit:
+        Number(searchParams.get("limit") ?? String(DEFAULT_TRANSACTIONS_PAGE_SIZE)) ||
+        DEFAULT_TRANSACTIONS_PAGE_SIZE,
+    }),
+    [searchParams]
+  );
+
+  const replaceQuery = useCallback(
+    (mutate: (params: URLSearchParams) => void) => {
+      const params = new URLSearchParams(searchParams.toString());
+      mutate(params);
+      const qs = params.toString();
+      router.replace(qs ? `/transactions?${qs}` : "/transactions");
+    },
+    [router, searchParams]
+  );
+
+  const applyListQuery = useCallback(
+    (
+      nextScope: TransactionsDateScope,
+      nextFilters: {
+        account: string;
+        bucket: string;
+        kind: TransactionKind | "";
+        uncategorizedOnly: boolean;
+        overriddenOnly: boolean;
+        oneOffOnly: boolean;
+        search: string;
+      },
+      paging: { offset: number; limit: number },
+      useYearMonth: boolean
+    ) => {
+      const params = buildTransactionsSearchParams({
+        scope: nextScope,
+        filters: {
+          account: nextFilters.account || undefined,
+          bucket: nextFilters.bucket || undefined,
+          kind: nextFilters.kind || undefined,
+          uncategorizedOnly: nextFilters.uncategorizedOnly,
+          overriddenOnly: nextFilters.overriddenOnly,
+          oneOffOnly: nextFilters.oneOffOnly,
+          search: nextFilters.search || undefined,
+        },
+        offset: paging.offset,
+        limit: paging.limit,
+        useYearMonth,
+      });
+      router.replace(`/transactions?${params.toString()}`);
+    },
+    [router]
+  );
 
   useEffect(() => {
-    const sd = searchParams.get("startDate");
-    const ed = searchParams.get("endDate");
-    const b = searchParams.get("bucket");
-    if (sd) setStartDate(sd);
-    if (ed) setEndDate(ed);
-    if (b) setBucket(b);
-    if (searchParams.get("uncategorizedOnly") === "1") {
-      setUncategorizedOnly(true);
-    }
+    setSearchDraft(searchParams.get("search") ?? "");
   }, [searchParams]);
+
+  useEffect(() => {
+    void apiFetch("/api/accounts")
+      .then((res) => res.json())
+      .then((data) => setAccounts(data.accounts ?? []))
+      .catch(() => setAccounts([]));
+  }, []);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      const current = searchParams.get("search") ?? "";
+      if (searchDraft === current) return;
+      replaceQuery((params) => {
+        if (searchDraft.trim()) params.set("search", searchDraft.trim());
+        else params.delete("search");
+        params.delete("offset");
+      });
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [searchDraft, replaceQuery, searchParams]);
 
   const load = useCallback(async () => {
     setError(null);
+    if (hasInvalidMonthParams) {
+      setRows([]);
+      setLoading(false);
+      setError(
+        "The month in the address bar is invalid. Use a month between 1 and 12."
+      );
+      return;
+    }
     try {
-      const params = new URLSearchParams();
-      if (search) params.set("search", search);
-      if (bucket) params.set("bucket", bucket);
-      if (startDate) params.set("startDate", startDate);
-      if (endDate) params.set("endDate", endDate);
-      if (uncategorizedOnly) params.set("uncategorizedOnly", "1");
-      if (overriddenOnly) params.set("overriddenOnly", "1");
-      if (oneOffOnly) params.set("oneOffOnly", "1");
-      const res = await apiFetch(`/api/transactions?${params}`);
+      const qs = searchParams.toString();
+      const res = await apiFetch(
+        qs ? `/api/transactions?${qs}` : "/api/transactions"
+      );
+      const data = (await res.json()) as TransactionsListResponse;
       if (!res.ok) {
-        throw new Error("Could not load transactions.");
+        throw new Error(data.error ?? "Could not load transactions.");
       }
-      const data = await res.json();
       setRows(data.transactions ?? []);
+      setListMeta({
+        total: data.total ?? 0,
+        offset: data.offset ?? 0,
+        limit: data.limit ?? DEFAULT_TRANSACTIONS_PAGE_SIZE,
+        hasMore: Boolean(data.hasMore),
+      });
+      setScope(data.scope ?? null);
+
+      const hasScopeInUrl =
+        searchParams.has("startDate") ||
+        searchParams.has("endDate") ||
+        searchParams.has("year") ||
+        searchParams.has("month");
+      if (!hasScopeInUrl && data.scope && !bootstrapScope.current) {
+        bootstrapScope.current = true;
+        applyListQuery(
+          data.scope,
+          {
+            account: filterValues.account,
+            bucket: filterValues.bucket,
+            kind: filterValues.kind,
+            uncategorizedOnly: filterValues.uncategorizedOnly,
+            overriddenOnly: filterValues.overriddenOnly,
+            oneOffOnly: filterValues.oneOffOnly,
+            search: searchDraft,
+          },
+          { offset: 0, limit: filterValues.limit },
+          true
+        );
+      }
+
+      const mtdRes = await apiFetch("/api/mtd");
+      if (mtdRes.ok) {
+        const snap = (await mtdRes.json()) as MtdApiResponse;
+        setNavAnchor(snap.navAnchor);
+      }
     } catch (err) {
       setRows([]);
       setError(
@@ -97,16 +270,15 @@ function TransactionsPageInner() {
       setLoading(false);
     }
   }, [
-    search,
-    bucket,
-    startDate,
-    endDate,
-    uncategorizedOnly,
-    overriddenOnly,
-    oneOffOnly,
+    applyListQuery,
+    filterValues,
+    hasInvalidMonthParams,
+    searchDraft,
+    searchParams,
   ]);
 
   useEffect(() => {
+    setLoading(true);
     void load();
   }, [load]);
 
@@ -193,12 +365,68 @@ function TransactionsPageInner() {
     editorRef.current?.scrollIntoView({ block: "start" });
   }, [selected]);
 
+  const displayScope = scope;
+  const monthForSwitcher =
+    urlMonth ??
+    (displayScope
+      ? { year: displayScope.year, month: displayScope.month }
+      : null);
+
+  const setMonthScope = (year: number, month: number) => {
+    replaceQuery((params) => {
+      params.delete("startDate");
+      params.delete("endDate");
+      params.set("year", String(year));
+      params.set("month", String(month));
+      params.delete("offset");
+    });
+  };
+
+  const pageStart = listMeta.total === 0 ? 0 : listMeta.offset + 1;
+  const pageEnd = Math.min(listMeta.offset + rows.length, listMeta.total);
+
   return (
     <div className="space-y-8">
       <PageHeader
         title="Transactions workbench"
         subtitle="Edits apply to the override layer only — master import data stays immutable."
+        actions={
+          monthForSwitcher && navAnchor && !loading ? (
+            <MonthSwitcher
+              selected={monthForSwitcher}
+              navAnchor={navAnchor}
+              onPrevious={() => {
+                const prev = shiftMtdMonth(
+                  monthForSwitcher.year,
+                  monthForSwitcher.month,
+                  -1
+                );
+                setMonthScope(prev.year, prev.month);
+              }}
+              onNext={() => {
+                const next = shiftMtdMonth(
+                  monthForSwitcher.year,
+                  monthForSwitcher.month,
+                  1
+                );
+                setMonthScope(next.year, next.month);
+              }}
+              onResetToReference={() => {
+                bootstrapScope.current = false;
+                router.replace("/transactions");
+              }}
+            />
+          ) : undefined
+        }
       />
+
+      {displayScope && !loading && (
+        <p className="text-sm text-ink-muted">
+          Showing {displayScope.startDate} through {displayScope.endDate}
+          {listMeta.total > 0 &&
+            ` · ${listMeta.total} line${listMeta.total === 1 ? "" : "s"}`}
+        </p>
+      )}
 
       {loading ? (
         <LoadingState label="Loading transactions…" />
@@ -214,19 +442,99 @@ function TransactionsPageInner() {
       ) : (
         <>
           <Card as="section" variant="page">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               <Field label="Search merchant or notes">
                 <TextInput
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  value={searchDraft}
+                  onChange={(e) => setSearchDraft(e.target.value)}
                   autoComplete="off"
                 />
               </Field>
-              <Field label="Bucket filter">
+              <Field label="Account">
+                <SelectInput
+                  value={filterValues.account}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      const value = e.target.value;
+                      if (value) params.set("account", value);
+                      else params.delete("account");
+                      params.delete("offset");
+                    });
+                  }}
+                >
+                  <option value="">All accounts</option>
+                  {accounts.map((a) => (
+                    <option key={a.name} value={a.name}>
+                      {a.name}
+                    </option>
+                  ))}
+                </SelectInput>
+              </Field>
+              <Field label="Bucket">
                 <TextInput
-                  value={bucket}
-                  onChange={(e) => setBucket(e.target.value)}
+                  value={filterValues.bucket}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    replaceQuery((params) => {
+                      if (value.trim()) params.set("bucket", value.trim());
+                      else params.delete("bucket");
+                      params.delete("offset");
+                    });
+                  }}
                   autoComplete="off"
+                />
+              </Field>
+              <Field label="Kind">
+                <SelectInput
+                  value={filterValues.kind}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      const value = e.target.value;
+                      if (value) params.set("kind", value);
+                      else params.delete("kind");
+                      params.delete("offset");
+                    });
+                  }}
+                >
+                  {KIND_FILTER_OPTIONS.map((opt) => (
+                    <option key={opt.label} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </SelectInput>
+              </Field>
+              <Field label="Start date">
+                <TextInput
+                  type="date"
+                  value={filterValues.startDate}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      const value = e.target.value;
+                      if (value) {
+                        params.set("startDate", value);
+                        params.delete("year");
+                        params.delete("month");
+                      } else params.delete("startDate");
+                      params.delete("offset");
+                    });
+                  }}
+                />
+              </Field>
+              <Field label="End date">
+                <TextInput
+                  type="date"
+                  value={filterValues.endDate}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      const value = e.target.value;
+                      if (value) {
+                        params.set("endDate", value);
+                        params.delete("year");
+                        params.delete("month");
+                      } else params.delete("endDate");
+                      params.delete("offset");
+                    });
+                  }}
                 />
               </Field>
             </div>
@@ -235,8 +543,14 @@ function TransactionsPageInner() {
                 <input
                   type="checkbox"
                   className="h-5 w-5 shrink-0"
-                  checked={uncategorizedOnly}
-                  onChange={(e) => setUncategorizedOnly(e.target.checked)}
+                  checked={filterValues.uncategorizedOnly}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      if (e.target.checked) params.set("uncategorizedOnly", "1");
+                      else params.delete("uncategorizedOnly");
+                      params.delete("offset");
+                    });
+                  }}
                 />
                 Uncategorized
               </label>
@@ -244,8 +558,14 @@ function TransactionsPageInner() {
                 <input
                   type="checkbox"
                   className="h-5 w-5 shrink-0"
-                  checked={overriddenOnly}
-                  onChange={(e) => setOverriddenOnly(e.target.checked)}
+                  checked={filterValues.overriddenOnly}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      if (e.target.checked) params.set("overriddenOnly", "1");
+                      else params.delete("overriddenOnly");
+                      params.delete("offset");
+                    });
+                  }}
                 />
                 Adjusted only
               </label>
@@ -253,8 +573,14 @@ function TransactionsPageInner() {
                 <input
                   type="checkbox"
                   className="h-5 w-5 shrink-0"
-                  checked={oneOffOnly}
-                  onChange={(e) => setOneOffOnly(e.target.checked)}
+                  checked={filterValues.oneOffOnly}
+                  onChange={(e) => {
+                    replaceQuery((params) => {
+                      if (e.target.checked) params.set("oneOffOnly", "1");
+                      else params.delete("oneOffOnly");
+                      params.delete("offset");
+                    });
+                  }}
                 />
                 One-off
               </label>
@@ -338,6 +664,47 @@ function TransactionsPageInner() {
                   })}
                 </tbody>
               </table>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <p className="text-sm text-ink-muted">
+                  {listMeta.total > 0
+                    ? `Showing ${pageStart}–${pageEnd} of ${listMeta.total}`
+                    : "No rows"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={listMeta.offset <= 0}
+                    onClick={() => {
+                      replaceQuery((params) => {
+                        const next = Math.max(
+                          0,
+                          listMeta.offset - listMeta.limit
+                        );
+                        if (next > 0) params.set("offset", String(next));
+                        else params.delete("offset");
+                      });
+                    }}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={!listMeta.hasMore}
+                    onClick={() => {
+                      replaceQuery((params) => {
+                        params.set(
+                          "offset",
+                          String(listMeta.offset + listMeta.limit)
+                        );
+                      });
+                    }}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
             </Card>
           )}
 

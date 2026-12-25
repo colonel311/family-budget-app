@@ -106,7 +106,7 @@ function MtdActualsPageInner() {
     if (!snap) return;
     const start = `${snap.year}-${String(snap.month).padStart(2, "0")}-01`;
     const res = await apiFetch(
-      `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}`
+      `/api/transactions?startDate=${start}&endDate=${snap.asOf}&bucket=${encodeURIComponent(bucket)}&limit=200`
     );
     const data = await res.json();
     setDrawerLines(data.transactions);

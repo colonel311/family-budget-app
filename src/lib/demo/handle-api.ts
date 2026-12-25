@@ -8,7 +8,6 @@ import {
   buildYtdSnapshotFromTables,
   getEffectiveLedgerFromTables,
   merchantBreakdownYtdFromTables,
-  type LedgerFilters,
 } from "@/lib/ledger-compute";
 import { buildAllLoanSnapshotsFromTables, buildLoanSnapshotFromTables } from "@/lib/loans-compute";
 import {
@@ -42,6 +41,11 @@ import {
 } from "@/lib/demo/store";
 import { demoBasePath } from "@/lib/demo-mode";
 import { parseMtdMonthFromSearch } from "@/lib/mtd-navigation";
+import {
+  LEDGER_LINE_ORDER_DESC,
+  paginateLedgerLines,
+  parseTransactionsListQuery,
+} from "@/lib/transactions-list";
 import { settingsPutSchema } from "@/lib/settings-put-schema";
 import {
   categorizationRuleInputSchema,
@@ -160,18 +164,21 @@ export async function handleDemoApi(
   }
 
   if (path === "/api/transactions" && method === "GET") {
-    const filters: LedgerFilters = {
-      startDate: url.searchParams.get("startDate") ?? undefined,
-      endDate: url.searchParams.get("endDate") ?? undefined,
-      account: url.searchParams.get("account") ?? undefined,
-      bucket: url.searchParams.get("bucket") ?? undefined,
-      kind: (url.searchParams.get("kind") as TransactionKind) ?? undefined,
-      uncategorizedOnly: url.searchParams.get("uncategorizedOnly") === "1",
-      overriddenOnly: url.searchParams.get("overriddenOnly") === "1",
-      oneOffOnly: url.searchParams.get("oneOffOnly") === "1",
-      search: url.searchParams.get("search") ?? undefined,
-    };
-    return json({ transactions: getEffectiveLedgerFromTables(tables, filters) });
+    const parsed = parseTransactionsListQuery(url.searchParams, {
+      year: Number(asOfDefault.slice(0, 4)),
+      month: Number(asOfDefault.slice(5, 7)),
+      asOf: asOfDefault,
+    });
+    if ("error" in parsed) {
+      return json({ error: parsed.error }, 400);
+    }
+    const lines = getEffectiveLedgerFromTables(tables, parsed.filters);
+    const page = paginateLedgerLines(lines, parsed.offset, parsed.limit);
+    return json({
+      ...page,
+      scope: parsed.scope,
+      order: LEDGER_LINE_ORDER_DESC,
+    });
   }
 
   const txnMatch = path.match(/^\/api\/transactions\/([^/]+)(?:\/(rule))?$/);
