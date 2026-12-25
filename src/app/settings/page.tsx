@@ -18,6 +18,7 @@ import {
   type SinkingFundRow,
 } from "@/components/settings/SinkingFundsEditor";
 import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
+import { FixedDemotionConfirmBanner } from "@/components/settings/FixedDemotionConfirmBanner";
 import {
   Button,
   Card,
@@ -29,6 +30,13 @@ import {
   StatusBanner,
   TextInput,
 } from "@/components/ui";
+import {
+  detectFixedSpendClassDemotions,
+  formatBlockedDiscretionaryMove,
+  listCommittedAnchors,
+  type FixedSpendClassDemotion,
+  type SettingsGuardrailSnapshot,
+} from "@/lib/fixed-category-guardrail";
 import { parseUsdToCents } from "@/lib/money";
 import { apiFetch } from "@/lib/api-fetch";
 
@@ -72,6 +80,23 @@ function accountsForApi(rows: AccountRow[]) {
   });
 }
 
+function toGuardrailSnapshot(data: SettingsPayload): SettingsGuardrailSnapshot {
+  return {
+    categoryLimits: data.categoryLimits.map(({ bucket, spendClass }) => ({
+      bucket,
+      spendClass,
+    })),
+    recurringBills: data.recurringBills.map(({ bucket, name }) => ({
+      bucket,
+      name,
+    })),
+    sinkingFunds: data.sinkingFunds.map(({ bucket, name }) => ({
+      bucket,
+      name,
+    })),
+  };
+}
+
 function fundsForApi(funds: SinkingFundRow[]) {
   return funds.map((fund) => {
     const { id, name, bucket, monthlyReserveCents } = fund;
@@ -96,6 +121,25 @@ export default function SettingsPage() {
     null
   );
   const [backups, setBackups] = useState<BackupRow[]>([]);
+  const [savedSnapshot, setSavedSnapshot] =
+    useState<SettingsGuardrailSnapshot | null>(null);
+  const [blockedMoveMessage, setBlockedMoveMessage] = useState<string | null>(
+    null
+  );
+  const [pendingSaveDemotions, setPendingSaveDemotions] = useState<
+    FixedSpendClassDemotion[] | null
+  >(null);
+  const [pendingCategoryDemotion, setPendingCategoryDemotion] = useState<
+    string | null
+  >(null);
+  const [pendingBillRemove, setPendingBillRemove] = useState<{
+    index: number;
+    demotions: FixedSpendClassDemotion[];
+  } | null>(null);
+  const [pendingFundRemove, setPendingFundRemove] = useState<{
+    index: number;
+    demotions: FixedSpendClassDemotion[];
+  } | null>(null);
 
   const refreshDataPanel = useCallback(async () => {
     const res = await apiFetch("/api/data/backups");
@@ -112,13 +156,20 @@ export default function SettingsPage() {
       const res = await apiFetch("/api/settings");
       if (!res.ok) throw new Error("Could not load settings.");
       const d = (await res.json()) as SettingsPayload;
-      setData({
+      const payload: SettingsPayload = {
         settings: d.settings ?? null,
         categoryLimits: d.categoryLimits ?? [],
         recurringBills: d.recurringBills ?? [],
         sinkingFunds: d.sinkingFunds ?? [],
         accounts: d.accounts ?? [],
-      });
+      };
+      setData(payload);
+      setSavedSnapshot(toGuardrailSnapshot(payload));
+      setPendingSaveDemotions(null);
+      setPendingCategoryDemotion(null);
+      setPendingBillRemove(null);
+      setPendingFundRemove(null);
+      setBlockedMoveMessage(null);
       setDataInfo(d.dataInfo ?? null);
       if (d.settings) {
         setCashTarget(String(d.settings.monthlyNetCashTargetCents / 100));
@@ -138,7 +189,7 @@ export default function SettingsPage() {
     void load();
   }, [load]);
 
-  const save = async () => {
+  const persistSettings = async () => {
     if (!data) return;
     setSaveError(null);
     setSaved(false);
@@ -183,6 +234,97 @@ export default function SettingsPage() {
     }
   };
 
+  const save = async () => {
+    if (!data || !savedSnapshot) return;
+    const demotions = detectFixedSpendClassDemotions(
+      savedSnapshot,
+      toGuardrailSnapshot(data)
+    );
+    if (demotions.length > 0) {
+      setPendingSaveDemotions(demotions);
+      return;
+    }
+    await persistSettings();
+  };
+
+  const applyCategoryDemotion = (bucket: string) => {
+    if (!data) return;
+    const next = [...data.categoryLimits];
+    const idx = next.findIndex((r) => r.bucket === bucket);
+    if (idx >= 0) {
+      next[idx] = { ...next[idx], spendClass: "variable" };
+    } else {
+      next.push({
+        id: 0,
+        bucket,
+        monthlyLimitCents: 0,
+        spendClass: "variable",
+      });
+    }
+    setData({ ...data, categoryLimits: next });
+    setPendingCategoryDemotion(null);
+    setBlockedMoveMessage(null);
+  };
+
+  const requestMoveToDiscretionary = (bucket: string) => {
+    if (!data) return;
+    const anchors = listCommittedAnchors(bucket, toGuardrailSnapshot(data));
+    const needsBillOrFund = anchors.some((a) => a.kind !== "category_limit");
+    if (needsBillOrFund) {
+      setBlockedMoveMessage(formatBlockedDiscretionaryMove(bucket, anchors));
+      setPendingCategoryDemotion(null);
+      return;
+    }
+    setBlockedMoveMessage(null);
+    setPendingCategoryDemotion(bucket);
+  };
+
+  const requestRemoveBill = (index: number) => {
+    if (!data) return;
+    const nextBills = data.recurringBills.filter((_, i) => i !== index);
+    const demotions = detectFixedSpendClassDemotions(
+      toGuardrailSnapshot(data),
+      toGuardrailSnapshot({ ...data, recurringBills: nextBills })
+    );
+    if (demotions.length === 0) {
+      setData({ ...data, recurringBills: nextBills });
+      return;
+    }
+    setPendingBillRemove({ index, demotions });
+  };
+
+  const confirmRemoveBill = () => {
+    if (!data || !pendingBillRemove) return;
+    const nextBills = data.recurringBills.filter(
+      (_, i) => i !== pendingBillRemove.index
+    );
+    setData({ ...data, recurringBills: nextBills });
+    setPendingBillRemove(null);
+  };
+
+  const requestRemoveFund = (index: number) => {
+    if (!data) return;
+    const nextFunds = data.sinkingFunds.filter((_, i) => i !== index);
+    const demotions = detectFixedSpendClassDemotions(
+      toGuardrailSnapshot(data),
+      toGuardrailSnapshot({ ...data, sinkingFunds: nextFunds })
+    );
+    if (demotions.length === 0) {
+      setData({ ...data, sinkingFunds: nextFunds });
+      return;
+    }
+    setPendingFundRemove({ index, demotions });
+  };
+
+  const confirmRemoveFund = () => {
+    if (!data || !pendingFundRemove) return;
+    const nextFunds = data.sinkingFunds.filter(
+      (_, i) => i !== pendingFundRemove.index
+    );
+    setData({ ...data, sinkingFunds: nextFunds });
+    setPendingFundRemove(null);
+  };
+
   if (loading) {
     return (
       <div className="space-y-8">
@@ -213,6 +355,43 @@ export default function SettingsPage() {
       />
 
       <SuggestedFixedExpensesPanel minConfidence={0.5} />
+
+      {blockedMoveMessage ? (
+        <StatusBanner variant="warning" title="Still a committed bucket">
+          {blockedMoveMessage}
+        </StatusBanner>
+      ) : null}
+
+      {pendingCategoryDemotion ? (
+        <FixedDemotionConfirmBanner
+          demotions={[
+            {
+              bucket: pendingCategoryDemotion,
+              summary: `“${pendingCategoryDemotion}” will count as discretionary instead of committed.`,
+            },
+          ]}
+          onConfirm={() => applyCategoryDemotion(pendingCategoryDemotion)}
+          onCancel={() => setPendingCategoryDemotion(null)}
+        />
+      ) : null}
+
+      {pendingBillRemove ? (
+        <FixedDemotionConfirmBanner
+          demotions={pendingBillRemove.demotions}
+          confirmLabel="Yes, remove bill"
+          onConfirm={confirmRemoveBill}
+          onCancel={() => setPendingBillRemove(null)}
+        />
+      ) : null}
+
+      {pendingFundRemove ? (
+        <FixedDemotionConfirmBanner
+          demotions={pendingFundRemove.demotions}
+          confirmLabel="Yes, remove fund"
+          onConfirm={confirmRemoveFund}
+          onCancel={() => setPendingFundRemove(null)}
+        />
+      ) : null}
 
       <Card as="section" variant="page">
         <h2 className="text-lg font-semibold text-ink">Cash target</h2>
@@ -322,11 +501,19 @@ export default function SettingsPage() {
               ) : (
                 <ul className="mt-4 grid gap-4 sm:grid-cols-2">
                   {committed.map((row) => (
-                    <li key={row.bucket}>
+                    <li key={row.bucket} className="space-y-2">
                       {limitField(
                         row,
                         "Expected monthly spend (bill amount overrides when linked)"
                       )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => requestMoveToDiscretionary(row.bucket)}
+                      >
+                        Move to discretionary
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -350,6 +537,7 @@ export default function SettingsPage() {
             onChange={(recurringBills) =>
               setData({ ...data, recurringBills })
             }
+            onRemoveAt={requestRemoveBill}
           />
         </Card>
 
@@ -357,9 +545,23 @@ export default function SettingsPage() {
           <SinkingFundsEditor
             funds={data.sinkingFunds}
             onChange={(sinkingFunds) => setData({ ...data, sinkingFunds })}
+            onRemoveAt={requestRemoveFund}
           />
         </Card>
       </div>
+
+      {pendingSaveDemotions ? (
+        <FixedDemotionConfirmBanner
+          demotions={pendingSaveDemotions}
+          confirmLabel="Yes, save changes"
+          confirming={saving}
+          onConfirm={() => {
+            setPendingSaveDemotions(null);
+            void persistSettings();
+          }}
+          onCancel={() => setPendingSaveDemotions(null)}
+        />
+      ) : null}
 
       {saveError ? (
         <StatusBanner variant="destructive" title="Could not save settings">
