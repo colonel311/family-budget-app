@@ -3,7 +3,7 @@ import {
   buildAccountTypeIndex,
   isCashAccount,
   type AccountTypeIndex,
-} from "@/lib/accounts";
+} from "@/lib/accounts-index";
 import type { BudgetTables } from "@/lib/budget-tables";
 import { resolveClassification, type RuleRow } from "@/lib/categorize";
 import {

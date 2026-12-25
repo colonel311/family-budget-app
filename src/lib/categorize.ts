@@ -1,5 +1,5 @@
 import type { TransactionKind } from "@/db/schema";
-import type { AccountTypeIndex } from "@/lib/accounts";
+import type { AccountTypeIndex } from "@/lib/accounts-index";
 
 export type RuleRow = {
   pattern: string;
