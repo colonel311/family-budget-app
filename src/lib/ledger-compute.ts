@@ -22,6 +22,11 @@ import {
   type SpendClass,
 } from "@/lib/spend-class-compute";
 import {
+  buildEffectiveCategoryLimits,
+  expectedCommittedBucketCents,
+  filterLimitsBySpendClass,
+} from "@/lib/category-limits-compute";
+import {
   buildMtdNeedsAttention,
   type MtdAttentionItem,
 } from "@/lib/mtd-needs-attention";
@@ -384,6 +389,14 @@ export type MtdSnapshot = {
   cashHealth: "green" | "red";
   fixedSpendMtdCents: number;
   variableSpendMtdCents: number;
+  fixedBuckets: {
+    bucket: string;
+    expectedCents: number;
+    spentCents: number;
+    pctUsed: number;
+    health: "green" | "red";
+    spendClass: SpendClass;
+  }[];
   variableBuckets: {
     bucket: string;
     limitCents: number;
@@ -441,31 +454,71 @@ export function buildMtdSnapshotFromTables(
   const cashHealth: "green" | "red" =
     projected >= target ? "green" : "red";
 
-  const limits = tables.categoryLimits;
+  const effectiveLimits = buildEffectiveCategoryLimits(tables);
   const pctElapsed = elapsed * 100;
-  const variableBucketLimits = limits.filter(
-    (lim) => (lim.spendClass ?? "variable") === "variable"
+  const variableBucketLimits = filterLimitsBySpendClass(
+    effectiveLimits,
+    "variable"
   );
-  const variableBuckets = variableBucketLimits.map((lim) => {
-    const spent = bucketSpendCents(lines, lim.bucket);
-    const pctUsed = lim.monthlyLimitCents
-      ? (spent / lim.monthlyLimitCents) * 100
-      : 0;
-    return {
-      bucket: lim.bucket,
-      limitCents: lim.monthlyLimitCents,
-      spentCents: spent,
-      pctUsed,
-      pctElapsed,
-      health: bucketHealth(
-        spent,
-        lim.monthlyLimitCents,
-        start,
-        paceAsOf
-      ),
-      spendClass: "variable" as const,
-    };
-  });
+  const variableBuckets = variableBucketLimits
+    .filter(
+      (lim) =>
+        lim.monthlyLimitCents > 0 || bucketSpendCents(lines, lim.bucket) > 0
+    )
+    .map((lim) => {
+      const spent = bucketSpendCents(lines, lim.bucket);
+      const pctUsed = lim.monthlyLimitCents
+        ? (spent / lim.monthlyLimitCents) * 100
+        : 0;
+      return {
+        bucket: lim.bucket,
+        limitCents: lim.monthlyLimitCents,
+        spentCents: spent,
+        pctUsed,
+        pctElapsed,
+        health: bucketHealth(
+          spent,
+          lim.monthlyLimitCents,
+          start,
+          paceAsOf
+        ),
+        spendClass: "variable" as const,
+      };
+    });
+
+  const fixedBucketLimits = filterLimitsBySpendClass(
+    effectiveLimits,
+    "fixed"
+  );
+  const fixedBuckets = fixedBucketLimits
+    .filter((lim) => {
+      const spent = bucketSpendCents(lines, lim.bucket);
+      const expected = expectedCommittedBucketCents(
+        tables,
+        lim.bucket,
+        effectiveLimits
+      );
+      return spent > 0 || expected > 0;
+    })
+    .map((lim) => {
+      const spent = bucketSpendCents(lines, lim.bucket);
+      const expected = expectedCommittedBucketCents(
+        tables,
+        lim.bucket,
+        effectiveLimits
+      );
+      const pctUsed = expected ? (spent / expected) * 100 : 0;
+      const health: "green" | "red" =
+        expected === 0 || spent <= expected ? "green" : "red";
+      return {
+        bucket: lim.bucket,
+        expectedCents: expected,
+        spentCents: spent,
+        pctUsed,
+        health,
+        spendClass: "fixed" as const,
+      };
+    });
 
   const fixedSpendMtdCents = spendClassTotalCents(lines, "fixed");
   const variableSpendMtdCents = spendClassTotalCents(lines, "variable");
@@ -538,6 +591,7 @@ export function buildMtdSnapshotFromTables(
   const anyRed =
     cashHealth === "red" ||
     variableBuckets.some((b) => b.health === "red") ||
+    fixedBuckets.some((b) => b.health === "red") ||
     recurringBillRows.some((b) => b.status === "overdue") ||
     sinkingRows.some((s) => s.health === "red");
 
@@ -551,6 +605,7 @@ export function buildMtdSnapshotFromTables(
     cashHealth,
     fixedSpendMtdCents,
     variableSpendMtdCents,
+    fixedBuckets,
     variableBuckets,
     recurringBills: recurringBillRows,
     sinkingFunds: sinkingRows,

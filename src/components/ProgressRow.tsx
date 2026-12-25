@@ -13,6 +13,7 @@ export function ProgressRow({
   pctElapsed,
   health,
   onClick,
+  showMonthPace = true,
 }: {
   label: string;
   spentCents: number;
@@ -21,6 +22,8 @@ export function ProgressRow({
   pctElapsed: number;
   health: "green" | "red";
   onClick?: () => void;
+  /** When false, omits month-elapsed pacing (committed / expected totals). */
+  showMonthPace?: boolean;
 }) {
   const width = Math.min(100, pctUsed);
 
@@ -61,7 +64,10 @@ export function ProgressRow({
       </div>
       <p className="text-sm tabular-nums text-ink-muted">
         {formatUsd(spentCents)} of {formatUsd(limitCents)} ·{" "}
-        {pctUsed.toFixed(0)}% used · {pctElapsed.toFixed(0)}% of month elapsed
+        {pctUsed.toFixed(0)}% of {showMonthPace ? "limit" : "expected"}
+        {showMonthPace
+          ? ` · ${pctElapsed.toFixed(0)}% of month elapsed`
+          : null}
       </p>
     </Card>
   );

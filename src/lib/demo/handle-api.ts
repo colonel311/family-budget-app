@@ -221,9 +221,12 @@ export async function handleDemoApi(
 
   if (path === "/api/settings" && method === "GET") {
     const encoded = JSON.stringify(tables);
+    const { buildEffectiveCategoryLimits } = await import(
+      "@/lib/category-limits-compute"
+    );
     return json({
       settings: tables.settings,
-      categoryLimits: tables.categoryLimits,
+      categoryLimits: buildEffectiveCategoryLimits(tables),
       recurringBills: tables.recurringBills,
       sinkingFunds: tables.sinkingFunds,
       dataInfo: {
