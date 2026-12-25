@@ -1,5 +1,6 @@
 import { getDb } from "@/db/client";
 import {
+  accounts,
   budgetSettings,
   categorizationRules,
   categoryLimits,
@@ -16,6 +17,7 @@ import type { BudgetTables } from "@/lib/budget-tables";
 export function loadBudgetTablesFromSqlite(): BudgetTables {
   const db = getDb();
   return {
+    accounts: db.select().from(accounts).all(),
     masters: db.select().from(masterTransactions).all(),
     overrides: db.select().from(transactionOverrides).all(),
     splits: db.select().from(transactionSplits).all(),

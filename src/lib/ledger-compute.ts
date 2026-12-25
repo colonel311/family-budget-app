@@ -1,4 +1,9 @@
-import { type TransactionKind, isCashAccount } from "@/db/schema";
+import type { TransactionKind } from "@/db/schema";
+import {
+  buildAccountTypeIndex,
+  isCashAccount,
+  type AccountTypeIndex,
+} from "@/lib/accounts-index";
 import type { BudgetTables } from "@/lib/budget-tables";
 import { resolveClassification, type RuleRow } from "@/lib/categorize";
 import {
@@ -96,6 +101,7 @@ export function getEffectiveLedgerFromTables(
   }
 
   const spendCtx = buildBucketSpendClassContextFromRows(tables);
+  const accountTypes = buildAccountTypeIndex(tables.accounts);
   const lines: EffectiveLine[] = [];
 
   const attachSpendClass = (
@@ -197,7 +203,8 @@ export function getEffectiveLedgerFromTables(
         account: m.account,
         amountUsdCents: m.amountUsdCents,
       },
-      rules
+      rules,
+      accountTypes
     );
 
     const bucket = ov?.bucket ?? base.bucket;
@@ -304,8 +311,11 @@ export function spendClassTotalCents(
 }
 
 /** Cash flow on cash accounts only */
-export function cashAccountFlowCents(lines: EffectiveLine[]): number {
-  return sumCents(lines, (l) => isCashAccount(l.account));
+export function cashAccountFlowCents(
+  lines: EffectiveLine[],
+  accountTypes: AccountTypeIndex
+): number {
+  return sumCents(lines, (l) => isCashAccount(l.account, accountTypes));
 }
 
 export function isOnPace(
@@ -422,7 +432,8 @@ export function buildMtdSnapshotFromTables(
   const settings = tables.settings;
   const target = settings?.monthlyNetCashTargetCents ?? 0;
 
-  const mtdCash = cashAccountFlowCents(lines);
+  const accountTypes = buildAccountTypeIndex(tables.accounts);
+  const mtdCash = cashAccountFlowCents(lines, accountTypes);
   const elapsed = monthElapsedFraction(start, paceAsOf);
   const projected =
     elapsed > 0 ? Math.round(mtdCash / elapsed) : mtdCash;
@@ -588,6 +599,7 @@ export function buildYtdSnapshotFromTables(
   });
   const settings = tables.settings;
   const target = settings?.monthlyNetCashTargetCents ?? 0;
+  const accountTypes = buildAccountTypeIndex(tables.accounts);
 
   const incomeCents = Math.abs(
     sumCents(lines, (l) => l.kind === "income" && l.amountUsdCents > 0)
@@ -694,7 +706,9 @@ export function buildYtdSnapshotFromTables(
       continue;
     }
     const monthLines = lines.filter((l) => inMonth(l.date, year, m));
-    const cashLines = monthLines.filter((l) => isCashAccount(l.account));
+    const cashLines = monthLines.filter((l) =>
+      isCashAccount(l.account, accountTypes)
+    );
     const inflow = sumCents(cashLines, (l) => l.amountUsdCents > 0);
     const outflow = Math.abs(
       sumCents(cashLines, (l) => l.amountUsdCents < 0)

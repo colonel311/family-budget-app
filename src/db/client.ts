@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS categorization_rules (
   kind TEXT NOT NULL,
   priority INTEGER NOT NULL DEFAULT 100
 );
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+  name TEXT NOT NULL UNIQUE,
+  type TEXT NOT NULL CHECK (type IN ('checking', 'card', 'savings'))
+);
 CREATE TABLE IF NOT EXISTS budget_settings (
   id INTEGER PRIMARY KEY NOT NULL,
   monthly_net_cash_target_cents INTEGER NOT NULL

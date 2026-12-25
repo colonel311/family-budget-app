@@ -21,6 +21,7 @@ function main() {
   sqlite.exec("DELETE FROM sinking_funds");
   sqlite.exec("DELETE FROM budget_settings");
   sqlite.exec("DELETE FROM classification_dismissals");
+  sqlite.exec("DELETE FROM accounts");
 
   const importedAt = new Date().toISOString();
   const tables = buildDemoSeedTables(importedAt);
@@ -56,6 +57,13 @@ function main() {
       rule.kind,
       rule.priority
     );
+  }
+
+  const insertAccount = sqlite.prepare(
+    `INSERT INTO accounts (name, type) VALUES (?, ?)`
+  );
+  for (const row of tables.accounts) {
+    insertAccount.run(row.name, row.type);
   }
 
   sqlite

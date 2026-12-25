@@ -82,6 +82,19 @@ export const categorizationRules = sqliteTable("categorization_rules", {
   priority: integer("priority").notNull().default(100),
 });
 
+export const ACCOUNT_TYPES = ["checking", "card", "savings"] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+export const accounts = sqliteTable(
+  "accounts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    type: text("type", { enum: ACCOUNT_TYPES }).notNull(),
+  },
+  (t) => [uniqueIndex("accounts_name_uid").on(t.name)]
+);
+
 export const budgetSettings = sqliteTable("budget_settings", {
   id: integer("id").primaryKey(),
   monthlyNetCashTargetCents: integer("monthly_net_cash_target_cents").notNull(),
@@ -148,11 +161,3 @@ export type TransactionKind =
   | "transfer"
   | "cc_payment"
   | "refund_offset";
-
-export const CASH_ACCOUNTS = ["Chase Checking"] as const;
-export const CARD_ACCOUNTS = ["Chase Sapphire"] as const;
-export const TRANSFER_ACCOUNTS = ["Ally Savings"] as const;
-
-export function isCashAccount(account: string): boolean {
-  return (CASH_ACCOUNTS as readonly string[]).includes(account);
-}

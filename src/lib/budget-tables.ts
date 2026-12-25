@@ -1,4 +1,4 @@
-import type { SpendClass, TransactionKind } from "@/db/schema";
+import type { AccountType, SpendClass, TransactionKind } from "@/db/schema";
 
 export type MasterTransactionRow = {
   id: string;
@@ -75,6 +75,12 @@ export type ClassificationDismissalRow = {
   dismissedAt: string;
 };
 
+export type AccountTableRow = {
+  id: number;
+  name: string;
+  type: AccountType;
+};
+
 export type LoanTableRow = {
   id: number;
   name: string;
@@ -94,6 +100,7 @@ export type LoanTableRow = {
 };
 
 export type BudgetTables = {
+  accounts: AccountTableRow[];
   masters: MasterTransactionRow[];
   overrides: TransactionOverrideRow[];
   splits: TransactionSplitRow[];

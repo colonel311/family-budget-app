@@ -1,3 +1,4 @@
+import { LEGACY_DEFAULT_ACCOUNTS } from "@/db/legacy-accounts";
 import { seedCommitmentDemoBuckets } from "@/db/seed-commitment-demo";
 import type { BudgetTables } from "@/lib/budget-tables";
 import { deterministicId } from "@/lib/import-csv-parse";
@@ -241,7 +242,14 @@ export function buildDemoSeedTables(
     }
   }
 
+  const accountRows = LEGACY_DEFAULT_ACCOUNTS.map((row, index) => ({
+    id: index + 1,
+    name: row.name,
+    type: row.type,
+  }));
+
   return {
+    accounts: accountRows,
     masters,
     overrides,
     splits: [],

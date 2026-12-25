@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbPath } from "@/db/client";
 import fs from "node:fs";
+import { getAccounts } from "@/lib/accounts";
 import { getBudgetSettings, getCategoryLimits, getRecurringBills, getSinkingFunds } from "@/lib/ledger";
 import { settingsPutSchema } from "@/lib/settings-put-schema";
 import {
@@ -25,6 +26,7 @@ export async function GET() {
     categoryLimits: getCategoryLimits(),
     recurringBills: getRecurringBills(),
     sinkingFunds: getSinkingFunds(),
+    accounts: getAccounts(),
     dataInfo: {
       databasePath,
       databaseExists,

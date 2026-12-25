@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
   Field,
+  LoadingState,
   SelectInput,
   StatusBanner,
   TextInput,
@@ -19,15 +20,15 @@ const KINDS: TransactionKind[] = [
   "refund_offset",
 ];
 
-const ACCOUNTS = ["Chase Checking", "Chase Sapphire", "Ally Savings"];
-
 const textareaClassName =
   "w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-ink min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function SingleTransactionPanel() {
+  const [accountOptions, setAccountOptions] = useState<string[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
   const [form, setForm] = useState({
     date: "",
-    account: ACCOUNTS[0],
+    account: "",
     merchantRaw: "",
     descriptionRaw: "",
     amount: "",
@@ -37,6 +38,33 @@ export function SingleTransactionPanel() {
   });
   const [error, setError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/accounts");
+        if (!res.ok) throw new Error("Could not load accounts");
+        const data = (await res.json()) as {
+          accounts: { name: string }[];
+        };
+        if (cancelled) return;
+        const names = data.accounts.map((a) => a.name);
+        setAccountOptions(names);
+        setForm((prev) => ({
+          ...prev,
+          account: prev.account || names[0] || "",
+        }));
+      } catch {
+        if (!cancelled) setError("Could not load accounts. Add them in Settings.");
+      } finally {
+        if (!cancelled) setAccountsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,6 +97,18 @@ export function SingleTransactionPanel() {
     });
   };
 
+  if (accountsLoading) {
+    return <LoadingState label="Loading accounts…" />;
+  }
+
+  if (accountOptions.length === 0) {
+    return (
+      <StatusBanner variant="destructive" title="No accounts configured">
+        Add at least one account under Settings before entering transactions.
+      </StatusBanner>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-ink-muted">
@@ -90,7 +130,7 @@ export function SingleTransactionPanel() {
           value={form.account}
           onChange={(e) => setForm({ ...form, account: e.target.value })}
         >
-          {ACCOUNTS.map((a) => (
+          {accountOptions.map((a) => (
             <option key={a} value={a}>
               {a}
             </option>

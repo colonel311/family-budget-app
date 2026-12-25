@@ -1,9 +1,5 @@
 import type { TransactionKind } from "@/db/schema";
-import {
-  CARD_ACCOUNTS,
-  CASH_ACCOUNTS,
-  TRANSFER_ACCOUNTS,
-} from "@/db/schema";
+import type { AccountTypeIndex } from "@/lib/accounts-index";
 
 export type RuleRow = {
   pattern: string;
@@ -46,18 +42,21 @@ function isTransferText(text: string): boolean {
   );
 }
 
-export function defaultClassification(m: MasterRow): DefaultClassification {
+export function defaultClassification(
+  m: MasterRow,
+  accountTypes: AccountTypeIndex
+): DefaultClassification {
   const combined = `${m.merchantRaw} ${m.descriptionRaw}`;
 
-  if ((TRANSFER_ACCOUNTS as readonly string[]).includes(m.account)) {
+  if (accountTypes.savings.has(m.account)) {
     return { bucket: "Internal Transfer", kind: "transfer" };
   }
 
-  if (isCcPaymentText(combined) && CASH_ACCOUNTS.includes(m.account as (typeof CASH_ACCOUNTS)[number])) {
+  if (isCcPaymentText(combined) && accountTypes.checking.has(m.account)) {
     return { bucket: "Credit Card Payoff", kind: "cc_payment" };
   }
 
-  if (CARD_ACCOUNTS.includes(m.account as (typeof CARD_ACCOUNTS)[number])) {
+  if (accountTypes.card.has(m.account)) {
     if (m.amountUsdCents > 0) {
       return { bucket: "Refunds", kind: "refund_offset" };
     }
@@ -104,7 +103,10 @@ export function applyRules(
 
 export function resolveClassification(
   m: MasterRow,
-  rules: RuleRow[]
+  rules: RuleRow[],
+  accountTypes: AccountTypeIndex
 ): DefaultClassification {
-  return applyRules(m, rules) ?? defaultClassification(m);
+  return (
+    applyRules(m, rules) ?? defaultClassification(m, accountTypes)
+  );
 }

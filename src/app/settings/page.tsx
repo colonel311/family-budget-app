@@ -10,6 +10,10 @@ import {
   type RecurringBillRow,
 } from "@/components/settings/RecurringBillsEditor";
 import {
+  AccountsEditor,
+  type AccountRow,
+} from "@/components/settings/AccountsEditor";
+import {
   SinkingFundsEditor,
   type SinkingFundRow,
 } from "@/components/settings/SinkingFundsEditor";
@@ -39,6 +43,7 @@ type SettingsPayload = {
   categoryLimits: { id: number; bucket: string; monthlyLimitCents: number }[];
   recurringBills: RecurringBillRow[];
   sinkingFunds: SinkingFundRow[];
+  accounts: AccountRow[];
 };
 
 function billsForApi(bills: RecurringBillRow[]) {
@@ -50,6 +55,14 @@ function billsForApi(bills: RecurringBillRow[]) {
       expectedAmountCents,
       expectedDayOfMonth,
     };
+    return id !== undefined ? { ...row, id } : row;
+  });
+}
+
+function accountsForApi(rows: AccountRow[]) {
+  return rows.map((acct) => {
+    const { id, name, type } = acct;
+    const row = { name: name.trim(), type };
     return id !== undefined ? { ...row, id } : row;
   });
 }
@@ -99,6 +112,7 @@ export default function SettingsPage() {
         categoryLimits: d.categoryLimits ?? [],
         recurringBills: d.recurringBills ?? [],
         sinkingFunds: d.sinkingFunds ?? [],
+        accounts: d.accounts ?? [],
       });
       setDataInfo(d.dataInfo ?? null);
       if (d.settings) {
@@ -133,6 +147,7 @@ export default function SettingsPage() {
           categoryLimits: data.categoryLimits,
           recurringBills: billsForApi(data.recurringBills),
           sinkingFunds: fundsForApi(data.sinkingFunds),
+          accounts: accountsForApi(data.accounts),
         }),
       });
       if (!res.ok) {
@@ -254,6 +269,13 @@ export default function SettingsPage() {
         )}
       </Card>
 
+      <Card as="section" variant="page">
+        <AccountsEditor
+          accounts={data.accounts}
+          onChange={(accounts) => setData({ ...data, accounts })}
+        />
+      </Card>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card as="section" variant="page">
           <RecurringBillsEditor
@@ -279,7 +301,8 @@ export default function SettingsPage() {
       ) : null}
       {saved ? (
         <StatusBanner variant="positive" title="Settings saved">
-          Cash target, limits, recurring bills, and sinking funds are updated.
+          Cash target, limits, accounts, recurring bills, and sinking funds are
+          updated.
         </StatusBanner>
       ) : null}
 
