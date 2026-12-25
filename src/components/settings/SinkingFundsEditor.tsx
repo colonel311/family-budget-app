@@ -19,6 +19,7 @@ export type SinkingFundRow = {
 type Props = {
   funds: SinkingFundRow[];
   onChange: (funds: SinkingFundRow[]) => void;
+  onRemoveAt?: (index: number) => void;
 };
 
 function newFund(): SinkingFundRow {
@@ -29,7 +30,7 @@ function newFund(): SinkingFundRow {
   };
 }
 
-export function SinkingFundsEditor({ funds, onChange }: Props) {
+export function SinkingFundsEditor({ funds, onChange, onRemoveAt }: Props) {
   const update = (index: number, patch: Partial<SinkingFundRow>) => {
     const next = [...funds];
     next[index] = { ...next[index], ...patch };
@@ -37,6 +38,10 @@ export function SinkingFundsEditor({ funds, onChange }: Props) {
   };
 
   const remove = (index: number) => {
+    if (onRemoveAt) {
+      onRemoveAt(index);
+      return;
+    }
     onChange(funds.filter((_, i) => i !== index));
   };
 

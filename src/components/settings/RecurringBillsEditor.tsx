@@ -21,6 +21,8 @@ export type RecurringBillRow = {
 type Props = {
   bills: RecurringBillRow[];
   onChange: (bills: RecurringBillRow[]) => void;
+  /** When set, Remove delegates here (e.g. fixed→discretionary guardrail). */
+  onRemoveAt?: (index: number) => void;
 };
 
 function newBill(): RecurringBillRow {
@@ -32,7 +34,7 @@ function newBill(): RecurringBillRow {
   };
 }
 
-export function RecurringBillsEditor({ bills, onChange }: Props) {
+export function RecurringBillsEditor({ bills, onChange, onRemoveAt }: Props) {
   const update = (index: number, patch: Partial<RecurringBillRow>) => {
     const next = [...bills];
     next[index] = { ...next[index], ...patch };
@@ -40,6 +42,10 @@ export function RecurringBillsEditor({ bills, onChange }: Props) {
   };
 
   const remove = (index: number) => {
+    if (onRemoveAt) {
+      onRemoveAt(index);
+      return;
+    }
     onChange(bills.filter((_, i) => i !== index));
   };
 
