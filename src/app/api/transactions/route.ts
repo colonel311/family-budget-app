@@ -1,20 +1,25 @@
 import { NextResponse } from "next/server";
-import { getEffectiveLedger, type LedgerFilters } from "@/lib/ledger";
-import type { TransactionKind } from "@/db/schema";
+import { getEffectiveLedger } from "@/lib/ledger";
+import { referenceYearMonth } from "@/lib/reference-date";
+import {
+  LEDGER_LINE_ORDER_DESC,
+  paginateLedgerLines,
+  parseTransactionsListQuery,
+} from "@/lib/transactions-list";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const filters: LedgerFilters = {
-    startDate: url.searchParams.get("startDate") ?? undefined,
-    endDate: url.searchParams.get("endDate") ?? undefined,
-    account: url.searchParams.get("account") ?? undefined,
-    bucket: url.searchParams.get("bucket") ?? undefined,
-    kind: (url.searchParams.get("kind") as TransactionKind) ?? undefined,
-    uncategorizedOnly: url.searchParams.get("uncategorizedOnly") === "1",
-    overriddenOnly: url.searchParams.get("overriddenOnly") === "1",
-    oneOffOnly: url.searchParams.get("oneOffOnly") === "1",
-    search: url.searchParams.get("search") ?? undefined,
-  };
+  const ref = referenceYearMonth();
+  const parsed = parseTransactionsListQuery(url.searchParams, ref);
+  if ("error" in parsed) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const { filters, offset, limit, scope } = parsed;
   const lines = getEffectiveLedger(filters);
-  return NextResponse.json({ transactions: lines });
+  const page = paginateLedgerLines(lines, offset, limit);
+  return NextResponse.json({
+    ...page,
+    scope,
+    order: LEDGER_LINE_ORDER_DESC,
+  });
 }

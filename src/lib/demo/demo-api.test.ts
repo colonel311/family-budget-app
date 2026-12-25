@@ -33,7 +33,9 @@ describe("browser demo API", () => {
   });
 
   it("filters and overrides transactions in memory", async () => {
-    const list = await handleDemoApi("/api/transactions?search=COSTCO");
+    const list = await handleDemoApi(
+      "/api/transactions?year=2025&month=6&search=COSTCO"
+    );
     const data = await list.json();
     expect(data.transactions.length).toBeGreaterThan(0);
     const masterId = data.transactions[0].masterId as string;
@@ -45,7 +47,7 @@ describe("browser demo API", () => {
     expect(patch.ok).toBe(true);
 
     const edited = await handleDemoApi(
-      "/api/transactions?search=Costco%20demo%20edit"
+      "/api/transactions?year=2025&month=6&search=Costco%20demo%20edit"
     );
     const editedBody = await edited.json();
     expect(editedBody.transactions[0].merchantDisplay).toBe("Costco demo edit");
