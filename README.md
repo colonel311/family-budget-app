@@ -67,7 +67,8 @@ Other commands:
 
 - **Settings → Your data & backups** — save, download, list, and restore (no terminal)
 - `npm run db:backup` — same as “Save backup now” from the command line
-- `npm run db:migrate` — apply schema to `./data/budget.db`
+- `npm run db:migrate` — apply Drizzle migrations from `drizzle/` to `./data/budget.db` (existing installs without a migration journal are baselined automatically)
+- `npm run db:generate` — regenerate SQL migrations after editing `src/db/schema.ts`
 - `npm start` — serve the production build
 
 ## What the app includes
@@ -203,7 +204,8 @@ Sequenced plan (one feature ≈ one PR; Patrick go-ahead before each). **Baselin
 
 - **Shipped:** Hardening H1–H4 (PRs #10, #16–#18); month switcher, editable bills & funds, rules UI, needs-attention strip (PRs #19–#20, #22); Apple HIG UI (PRs #11–#14); README screenshots & YTD Sankey (PR #15); browser-only demo (PR #21).
 - **In flight:** Configurable accounts — **FBA-12**, [PR #23](https://github.com/colonel311/family-budget-app/pull/23) (open, awaiting CI/review).
-- **Queued:** **FBA-21** — `npm run lint` in CI plus API test gaps; **FBA-20** — single source of truth for DB schema (`drizzle/` migrations).
+- **Queued:** **FBA-21** — `npm run lint` in CI plus API test gaps.
+- **FBA-20** — Drizzle migrations as schema source of truth (`drizzle/`, see [docs/database-migrations.md](docs/database-migrations.md)).
 
 ### v0.3: categories, workbench filters & math trust (Jan – Mar 2027)
 

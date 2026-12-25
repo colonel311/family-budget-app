@@ -3,7 +3,7 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDatabase, getSqlite } from "@/db/client";
-import { backfillAccountsIfEmpty } from "@/db/schema-upgrades";
+import { backfillAccountsIfEmpty } from "@/db/accounts-backfill";
 import { LEGACY_DEFAULT_ACCOUNTS } from "@/db/legacy-accounts";
 import { getAccounts } from "@/lib/accounts";
 
