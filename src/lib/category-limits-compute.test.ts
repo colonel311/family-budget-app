@@ -21,6 +21,7 @@ function emptyTables(overrides: Partial<BudgetTables> = {}): BudgetTables {
     sinkingFunds: [],
     loans: [],
     dismissals: [],
+    refundNetLinks: [],
     ...overrides,
   };
 }

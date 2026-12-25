@@ -58,4 +58,17 @@ export function applyLegacySchemaPatches(sqlite: Database.Database): void {
       )
     `);
   }
+  if (!tableExists(sqlite, "refund_net_links")) {
+    sqlite.exec(`
+      CREATE TABLE refund_net_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        refund_master_id TEXT NOT NULL REFERENCES master_transactions(id),
+        purchase_master_id TEXT NOT NULL REFERENCES master_transactions(id),
+        confirmed_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS refund_net_refund_uid ON refund_net_links (refund_master_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS refund_net_purchase_uid ON refund_net_links (purchase_master_id);
+      CREATE INDEX IF NOT EXISTS refund_net_purchase_idx ON refund_net_links (purchase_master_id);
+    `);
+  }
 }

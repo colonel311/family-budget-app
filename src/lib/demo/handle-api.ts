@@ -14,6 +14,7 @@ import {
   detectFixedExpenseProposals,
   type CommitmentProposalContext,
 } from "@/lib/fixed-expense-proposals-compute";
+import { detectRefundNetProposals } from "@/lib/refund-net-proposals-compute";
 import { buildBucketSpendClassContextFromRows } from "@/lib/spend-class-compute";
 import {
   mapRows,
@@ -563,6 +564,83 @@ export async function handleDemoApi(
         });
       });
       return json({ ok: true, action: "recurring_bill" });
+    }
+    return json({ error: "Unknown action" }, 400);
+  }
+
+  if (path.startsWith("/api/refund-net/proposals") && method === "GET") {
+    const minConfidence = Number(url.searchParams.get("minConfidence") ?? "0.55");
+    const tables = getDemoTables();
+    const dismissed = new Set(
+      tables.dismissals
+        .map((d) => d.proposalKey)
+        .filter((k) => k.startsWith("refund_net|"))
+    );
+    const links = tables.refundNetLinks;
+    const lines = getEffectiveLedgerFromTables(tables);
+    const proposals = detectRefundNetProposals({
+      lines,
+      linkedRefundIds: new Set(links.map((l) => l.refundMasterId)),
+      linkedPurchaseIds: new Set(links.map((l) => l.purchaseMasterId)),
+      dismissedKeys: dismissed,
+      minConfidence: Number.isFinite(minConfidence) ? minConfidence : 0.55,
+    });
+    return json({ proposals });
+  }
+
+  if (path === "/api/refund-net/proposals" && method === "POST") {
+    const body = (await readBody(init)) as {
+      action?: "accept" | "dismiss";
+      proposalKey?: string;
+    };
+    if (!body.proposalKey || !body.action) {
+      return json({ error: "proposalKey and action are required" }, 400);
+    }
+    if (body.action === "dismiss") {
+      mutateDemoTables((next) => {
+        const existing = next.dismissals.find(
+          (d) => d.proposalKey === body.proposalKey
+        );
+        if (existing) existing.dismissedAt = new Date().toISOString();
+        else {
+          next.dismissals.push({
+            proposalKey: body.proposalKey!,
+            dismissedAt: new Date().toISOString(),
+          });
+        }
+      });
+      return json({ ok: true });
+    }
+    if (body.action === "accept") {
+      const tables = getDemoTables();
+      const dismissed = new Set(
+        tables.dismissals
+          .map((d) => d.proposalKey)
+          .filter((k) => k.startsWith("refund_net|"))
+      );
+      const lines = getEffectiveLedgerFromTables(tables);
+      const proposals = detectRefundNetProposals({
+        lines,
+        linkedRefundIds: new Set(tables.refundNetLinks.map((l) => l.refundMasterId)),
+        linkedPurchaseIds: new Set(
+          tables.refundNetLinks.map((l) => l.purchaseMasterId)
+        ),
+        dismissedKeys: dismissed,
+        minConfidence: 0,
+      });
+      const proposal = proposals.find((p) => p.proposalKey === body.proposalKey);
+      if (!proposal) {
+        return json({ error: "Proposal not found or no longer active" }, 404);
+      }
+      mutateDemoTables((next) => {
+        next.refundNetLinks.push({
+          id: nextNumericId(next.refundNetLinks),
+          refundMasterId: proposal.refundMasterId,
+          purchaseMasterId: proposal.purchaseMasterId,
+          confirmedAt: new Date().toISOString(),
+        });
+      });
+      return json({ ok: true });
     }
     return json({ error: "Unknown action" }, 400);
   }

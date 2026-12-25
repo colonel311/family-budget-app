@@ -75,6 +75,13 @@ export type ClassificationDismissalRow = {
   dismissedAt: string;
 };
 
+export type RefundNetLinkRow = {
+  id: number;
+  refundMasterId: string;
+  purchaseMasterId: string;
+  confirmedAt: string;
+};
+
 export type AccountTableRow = {
   id: number;
   name: string;
@@ -111,6 +118,7 @@ export type BudgetTables = {
   sinkingFunds: SinkingFundRow[];
   loans: LoanTableRow[];
   dismissals: ClassificationDismissalRow[];
+  refundNetLinks: RefundNetLinkRow[];
 };
 
 export function cloneBudgetTables(tables: BudgetTables): BudgetTables {

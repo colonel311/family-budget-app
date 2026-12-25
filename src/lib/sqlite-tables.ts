@@ -8,6 +8,7 @@ import {
   loans,
   masterTransactions,
   recurringBills,
+  refundNetLinks,
   sinkingFunds,
   transactionOverrides,
   transactionSplits,
@@ -28,5 +29,6 @@ export function loadBudgetTablesFromSqlite(): BudgetTables {
     sinkingFunds: db.select().from(sinkingFunds).all(),
     loans: db.select().from(loans).all(),
     dismissals: db.select().from(classificationDismissals).all(),
+    refundNetLinks: db.select().from(refundNetLinks).all(),
   };
 }

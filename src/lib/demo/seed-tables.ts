@@ -278,5 +278,6 @@ export function buildDemoSeedTables(
       },
     ],
     dismissals: [],
+    refundNetLinks: [],
   };
 }
