@@ -7,6 +7,7 @@ import { ProgressRow } from "@/components/ProgressRow";
 import { Drawer } from "@/components/Drawer";
 import { MtdNeedsAttentionStrip } from "@/components/MtdNeedsAttentionStrip";
 import { SuggestedFixedExpensesPanel } from "@/components/SuggestedFixedExpensesPanel";
+import { SuggestedRefundNetPanel } from "@/components/SuggestedRefundNetPanel";
 import {
   Badge,
   Card,
@@ -218,6 +219,7 @@ function MtdActualsPageInner() {
         </Card>
 
         <SuggestedFixedExpensesPanel minConfidence={0.55} compact />
+        <SuggestedRefundNetPanel minConfidence={0.55} compact />
 
         <section className="space-y-4">
           <div>

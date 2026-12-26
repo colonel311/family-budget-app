@@ -15,7 +15,8 @@ import { formatUsd } from "@/lib/money";
 export type MtdAttentionKind =
   | "uncategorized_import"
   | "bill_price_creep"
-  | "bill_missed_due";
+  | "bill_missed_due"
+  | "unlinked_refund";
 
 export type MtdAttentionItem = {
   kind: MtdAttentionKind;
@@ -34,6 +35,8 @@ export type BuildMtdAttentionInput = {
   lines: EffectiveLine[];
   recurringBills: (RecurringBillShape & { id: number })[];
   paidThresholdFraction: number;
+  /** Refund offsets not yet linked to a purchase (user must confirm). */
+  unlinkedRefundMasterIds?: string[];
 };
 
 export function isUncategorizedImport(line: EffectiveLine): boolean {
@@ -118,6 +121,22 @@ export function buildMtdNeedsAttention(
     recurringBills,
     paidThresholdFraction,
   } = input;
+
+  const unlinkedRefundIds = input.unlinkedRefundMasterIds ?? [];
+  if (unlinkedRefundIds.length > 0) {
+    items.push({
+      kind: "unlinked_refund",
+      id: "unlinked-refunds",
+      title: `${unlinkedRefundIds.length} refund${
+        unlinkedRefundIds.length === 1 ? "" : "s"
+      } not netted to spend`,
+      detail:
+        "Review suggested purchase links on the dashboard so category totals reflect returns.",
+      href: transactionsMonthHref(monthStart, ledgerEndDate, {
+        kind: "refund_offset",
+      }),
+    });
+  }
 
   const uncategorized = lines.filter(isUncategorizedImport);
   if (uncategorized.length > 0) {

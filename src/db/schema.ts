@@ -133,6 +133,26 @@ export const classificationDismissals = sqliteTable(
   }
 );
 
+/** User-confirmed refund ↔ purchase links for category spend netting. */
+export const refundNetLinks = sqliteTable(
+  "refund_net_links",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    refundMasterId: text("refund_master_id")
+      .notNull()
+      .references(() => masterTransactions.id),
+    purchaseMasterId: text("purchase_master_id")
+      .notNull()
+      .references(() => masterTransactions.id),
+    confirmedAt: text("confirmed_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("refund_net_refund_uid").on(t.refundMasterId),
+    uniqueIndex("refund_net_purchase_uid").on(t.purchaseMasterId),
+    index("refund_net_purchase_idx").on(t.purchaseMasterId),
+  ]
+);
+
 export const loans = sqliteTable("loans", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),

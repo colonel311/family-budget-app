@@ -31,6 +31,10 @@ import {
   type MtdAttentionItem,
 } from "@/lib/mtd-needs-attention";
 import { recurringBillDueStatus } from "@/lib/mtd-bill-due";
+import {
+  buildRefundNetContext,
+  type RefundNetContext,
+} from "@/lib/refund-net-proposals-compute";
 
 export type { SpendClass } from "@/lib/spend-class-compute";
 
@@ -296,23 +300,32 @@ export function accrualSpendCents(lines: EffectiveLine[]): number {
   });
 }
 
-/** Operating expenses for variable buckets (abs of negative spend) */
-export function bucketSpendCents(lines: EffectiveLine[], bucket: string): number {
+/** Operating expenses for variable buckets (abs of negative spend), net of confirmed refunds */
+export function bucketSpendCents(
+  lines: EffectiveLine[],
+  bucket: string,
+  refundNet?: RefundNetContext
+): number {
   const spent = sumCents(
     lines.filter((l) => l.bucket === bucket),
     (l) => l.kind === "expense" && l.amountUsdCents < 0
   );
-  return Math.abs(spent);
+  const gross = Math.abs(spent);
+  const credit = refundNet?.creditsByBucket.get(bucket) ?? 0;
+  return Math.max(0, gross - credit);
 }
 
 /** Sum abs expense cents for lines tagged with a spend class (fixed vs variable). */
 export function spendClassTotalCents(
   lines: EffectiveLine[],
-  spendClass: SpendClass
+  spendClass: SpendClass,
+  refundNet?: RefundNetContext
 ): number {
-  return Math.abs(
+  const gross = Math.abs(
     sumCents(lines, (l) => l.spendClass === spendClass && isClassifiableExpense(l))
   );
+  const credit = refundNet?.creditsBySpendClass.get(spendClass) ?? 0;
+  return Math.max(0, gross - credit);
 }
 
 /** Cash flow on cash accounts only */
@@ -429,6 +442,13 @@ export type MtdSnapshot = {
   overallHealth: "green" | "red";
 };
 
+export function refundNetContextForTables(
+  tables: BudgetTables,
+  lines: EffectiveLine[]
+): RefundNetContext {
+  return buildRefundNetContext(lines, tables.refundNetLinks ?? []);
+}
+
 export function buildMtdSnapshotFromTables(
   tables: BudgetTables,
   year: number,
@@ -442,6 +462,7 @@ export function buildMtdSnapshotFromTables(
     startDate: start,
     endDate: ledgerEndDate,
   });
+  const refundNet = refundNetContextForTables(tables, lines);
   const settings = tables.settings;
   const target = settings?.monthlyNetCashTargetCents ?? 0;
 
@@ -463,10 +484,11 @@ export function buildMtdSnapshotFromTables(
   const variableBuckets = variableBucketLimits
     .filter(
       (lim) =>
-        lim.monthlyLimitCents > 0 || bucketSpendCents(lines, lim.bucket) > 0
+        lim.monthlyLimitCents > 0 ||
+        bucketSpendCents(lines, lim.bucket, refundNet) > 0
     )
     .map((lim) => {
-      const spent = bucketSpendCents(lines, lim.bucket);
+      const spent = bucketSpendCents(lines, lim.bucket, refundNet);
       const pctUsed = lim.monthlyLimitCents
         ? (spent / lim.monthlyLimitCents) * 100
         : 0;
@@ -492,7 +514,7 @@ export function buildMtdSnapshotFromTables(
   );
   const fixedBuckets = fixedBucketLimits
     .filter((lim) => {
-      const spent = bucketSpendCents(lines, lim.bucket);
+      const spent = bucketSpendCents(lines, lim.bucket, refundNet);
       const expected = expectedCommittedBucketCents(
         tables,
         lim.bucket,
@@ -501,7 +523,7 @@ export function buildMtdSnapshotFromTables(
       return spent > 0 || expected > 0;
     })
     .map((lim) => {
-      const spent = bucketSpendCents(lines, lim.bucket);
+      const spent = bucketSpendCents(lines, lim.bucket, refundNet);
       const expected = expectedCommittedBucketCents(
         tables,
         lim.bucket,
@@ -520,8 +542,12 @@ export function buildMtdSnapshotFromTables(
       };
     });
 
-  const fixedSpendMtdCents = spendClassTotalCents(lines, "fixed");
-  const variableSpendMtdCents = spendClassTotalCents(lines, "variable");
+  const fixedSpendMtdCents = spendClassTotalCents(lines, "fixed", refundNet);
+  const variableSpendMtdCents = spendClassTotalCents(
+    lines,
+    "variable",
+    refundNet
+  );
 
   const bills = tables.recurringBills;
   const recurringBillRows = bills.map((bill) => {
@@ -554,12 +580,7 @@ export function buildMtdSnapshotFromTables(
     // Calendar-year YTD accrual only — prior-year reserves are not carried forward (see docs/ledger-month-math.md).
     const monthsElapsed = month;
     const reservedYtd = fund.monthlyReserveCents * monthsElapsed;
-    const cashPaidMtd = Math.abs(
-      sumCents(
-        lines.filter((l) => l.bucket === fund.bucket),
-        (l) => l.kind === "expense" && l.amountUsdCents < 0
-      )
-    );
+    const cashPaidMtd = bucketSpendCents(lines, fund.bucket, refundNet);
     const health: "green" | "red" =
       cashPaidMtd <= reservedYtd + fund.monthlyReserveCents
         ? "green"
@@ -577,6 +598,16 @@ export function buildMtdSnapshotFromTables(
 
   const oneOffs = lines.filter((l) => l.oneOff);
 
+  const unlinkedRefundMasterIds = lines
+    .filter(
+      (l) =>
+        l.kind === "refund_offset" &&
+        l.amountUsdCents > 0 &&
+        !l.excluded &&
+        !refundNet.linkedRefundMasterIds.has(l.masterId)
+    )
+    .map((l) => l.masterId);
+
   const needsAttention = buildMtdNeedsAttention({
     year,
     month,
@@ -586,6 +617,7 @@ export function buildMtdSnapshotFromTables(
     lines,
     recurringBills: bills,
     paidThresholdFraction: BILL_PAID_THRESHOLD,
+    unlinkedRefundMasterIds,
   });
 
   const anyRed =
@@ -652,6 +684,7 @@ export function buildYtdSnapshotFromTables(
     startDate: start,
     endDate: asOf,
   });
+  const refundNet = refundNetContextForTables(tables, lines);
   const settings = tables.settings;
   const target = settings?.monthlyNetCashTargetCents ?? 0;
   const accountTypes = buildAccountTypeIndex(tables.accounts);
@@ -681,6 +714,18 @@ export function buildYtdSnapshotFromTables(
       variableCents += abs;
     }
   }
+
+  for (const [bucket, credit] of refundNet.creditsByBucket) {
+    bucketTotals.set(bucket, Math.max(0, (bucketTotals.get(bucket) ?? 0) - credit));
+  }
+  fixedCents = Math.max(
+    0,
+    fixedCents - (refundNet.creditsBySpendClass.get("fixed") ?? 0)
+  );
+  variableCents = Math.max(
+    0,
+    variableCents - (refundNet.creditsBySpendClass.get("variable") ?? 0)
+  );
 
   const totalSpend = fixedCents + variableCents + oneOffCents;
   const operatingSurplusCents = incomeCents - totalSpend;
@@ -798,6 +843,7 @@ export function merchantBreakdownYtdFromTables(
     startDate: start,
     endDate: asOf,
   });
+  const refundNet = refundNetContextForTables(tables, lines);
   const filtered = lines.filter(
     (l) =>
       l.bucket === bucket &&
@@ -805,9 +851,10 @@ export function merchantBreakdownYtdFromTables(
       l.kind === "expense" &&
       l.amountUsdCents < 0
   );
-  const total = filtered.reduce(
-    (a, l) => a + Math.abs(l.amountUsdCents),
-    0
+  const total = Math.max(
+    0,
+    filtered.reduce((a, l) => a + Math.abs(l.amountUsdCents), 0) -
+      (refundNet.creditsByBucket.get(bucket) ?? 0)
   );
   const byMerchant = new Map<
     string,
@@ -849,9 +896,11 @@ export function reconcileTotalsFromTables(
     (a, b) => a + b.spentCents,
     0
   );
+  const fixedBucketSum = snap.fixedBuckets.reduce((a, b) => a + b.spentCents, 0);
+  const householdBucketSum = mtdBucketSum + fixedBucketSum;
   return {
     mtdLedgerSpend,
     mtdBucketSum,
-    match: mtdBucketSum <= mtdLedgerSpend + 1,
+    match: householdBucketSum <= mtdLedgerSpend + 1,
   };
 }
